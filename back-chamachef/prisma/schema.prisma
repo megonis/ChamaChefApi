@@ -22,6 +22,7 @@ model User {
   password       String
   role           String
   interest       String
+  userType       String   
   isFirstJob     Boolean  @default(false)
   isFromRS       Boolean  @default(false)
   createdAt      DateTime @default(now())
