@@ -2,6 +2,9 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import registerRoutes from './routes/register';
+import loginRoutes from './routes/login';
+
+
 
 dotenv.config();
 
@@ -11,6 +14,7 @@ app.use(express.json());
 
 // Rotas da aplicação
 app.use('/api', registerRoutes);
+app.use('/api', loginRoutes);
 
 // Rota raiz apenas para teste da API
 app.get('/', (req: Request, res: Response) => {
