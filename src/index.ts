@@ -1,10 +1,10 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+
 import registerRoutes from './routes/register';
 import loginRoutes from './routes/login';
-
-
+import completeRoutes from './routes/complete';
 
 dotenv.config();
 
@@ -12,11 +12,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Rotas da aplicação
+
 app.use('/api', registerRoutes);
 app.use('/api', loginRoutes);
+app.use('/api', completeRoutes); 
 
-// Rota raiz apenas para teste da API
+
 app.get('/', (req: Request, res: Response) => {
   res.send('🚀 API online!');
 });

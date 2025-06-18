@@ -1,29 +1,70 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
-generator client {
-  provider = "prisma-client-js"
- // output   = "../src/generated/prisma"
-}
+// schema.prisma
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+generator client {
+  provider = "prisma-client-js"
+}
+
 model User {
-  id             String   @id @default(uuid())
-  name           String
-  email          String   @unique
-  phone          String
-  birthDate      DateTime
-  password       String
-  role           String
-  interest       String
-  userType       String   
-  isFirstJob     Boolean  @default(false)
-  isFromRS       Boolean  @default(false)
-  createdAt      DateTime @default(now())
+  id                 String   @id @default(uuid())
+  name               String
+  email              String   @unique
+  phone              String
+  birthDate          DateTime
+  city               String    // ou String?
+  password           String
+  userType           String
+  role               String
+  interest           String
+  isFirstJob         Boolean   @default(false)
+  isFromRS           Boolean   @default(false)
+  establishmentName  String?   // opcional
+  createdAt          DateTime  @default(now())
+
+  posts              Post[]    @relation("UserPosts")
+  likes              Like[]
+  comments           Comment[]
+}
+
+
+model Post {
+  id          String     @id @default(uuid())
+  content     String
+  image       String?
+  createdAt   DateTime   @default(now())
+
+  userId      String
+  user        User       @relation("UserPosts", fields: [userId], references: [id])
+
+  likes       Like[]
+  comments    Comment[]
+}
+
+model Like {
+  id        String     @id @default(uuid())
+  createdAt DateTime   @default(now())
+
+  userId    String
+  postId    String
+
+  user      User       @relation(fields: [userId], references: [id])
+  post      Post       @relation(fields: [postId], references: [id])
+
+  @@unique([userId, postId])
+}
+
+model Comment {
+  id        String     @id @default(uuid())
+  content   String
+  createdAt DateTime   @default(now())
+
+  userId    String
+  postId    String
+
+  user      User       @relation(fields: [userId], references: [id])
+  post      Post       @relation(fields: [postId], references: [id])
 }
