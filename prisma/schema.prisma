@@ -28,13 +28,15 @@ model User {
   posts              Post[]    @relation("UserPosts")
   likes              Like[]
   comments           Comment[]
+  flames    Flame[] 
 }
 
 
 model Post {
   id          String     @id @default(uuid())
-  content     String
-  image       String?
+  content     String?    // ← agora opcional
+  imageUrl    String?    // ← renomeado para mais clareza
+  tags        String[]   // ← lista de tags (usada por contratantes/estabelecimentos)
   createdAt   DateTime   @default(now())
 
   userId      String
@@ -42,6 +44,7 @@ model Post {
 
   likes       Like[]
   comments    Comment[]
+  flames    Flame[] 
 }
 
 model Like {
@@ -67,4 +70,16 @@ model Comment {
 
   user      User       @relation(fields: [userId], references: [id])
   post      Post       @relation(fields: [postId], references: [id])
+}
+model Flame {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  userId    String
+  postId    String
+
+  user      User     @relation(fields: [userId], references: [id])
+  post      Post     @relation(fields: [postId], references: [id])
+
+  @@unique([userId, postId]) // um usuário pode reagir com chama apenas uma vez por post
 }
