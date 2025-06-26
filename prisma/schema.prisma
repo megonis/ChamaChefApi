@@ -26,6 +26,8 @@ model User {
   flames            Flame[]
   likes             Like[]
   posts             Post[]    @relation("UserPosts")
+  resetCode         String?
+  resetCodeExpires  DateTime?
 }
 
 model Post {
