@@ -26,6 +26,8 @@ const allowedFields = [
 ];
 
 const registerHandler = async (req: Request, res: Response) => {
+  // Log para debug de requisições vindas do app
+  console.log('Requisição recebida em /register:', req.body);
   // Extrai e valida apenas os campos permitidos, na ordem correta
   const {
     name,
@@ -46,15 +48,17 @@ const registerHandler = async (req: Request, res: Response) => {
   if (extraFields.length > 0) {
     return res.status(400).json({
       error: `Campos não permitidos: ${extraFields.join(', ')}`,
+      received: req.body
     });
   }
 
   // Verifica campos obrigatórios
   if (!name || !email || !password || !birthDate || !phone || !city || !userType || !role || !interest) {
-    return res.status(400).json({ error: 'Preencha todos os campos obrigatórios.' });
+    return res.status(400).json({ error: 'Preencha todos os campos obrigatórios.', received: req.body });
   }
 
   // Verifica se já existe usuário com o mesmo e-mail
+  console.log('Verificando usuário existente...');
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) {
     return res.status(400).json({ error: 'E-mail já cadastrado.' });
@@ -67,9 +71,11 @@ const registerHandler = async (req: Request, res: Response) => {
   }
 
   // Criptografa a senha
+  console.log('Criptografando senha...');
   const hashedPassword = await bcrypt.hash(password, 10);
 
   // Cria o usuário
+  console.log('Criando usuário...');
   const user = await prisma.user.create({
     data: {
       name,
@@ -83,6 +89,8 @@ const registerHandler = async (req: Request, res: Response) => {
       interest,
     },
   });
+
+  console.log('Usuário criado:', user.id);
 
   return res.status(201).json({
     id: user.id,

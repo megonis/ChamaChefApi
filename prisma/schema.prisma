@@ -1,85 +1,74 @@
-// schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-generator client {
-  provider = "prisma-client-js"
-}
-
 model User {
-  id                 String   @id @default(uuid())
-  name               String
-  email              String   @unique
-  phone              String
-  birthDate          DateTime
-  city               String    // ou String?
-  password           String
-  userType           String
-  role               String
-  interest           String
-  isFirstJob         Boolean   @default(false)
-  isFromRS           Boolean   @default(false)
-  establishmentName  String?   // opcional
-  createdAt          DateTime  @default(now())
-
-  posts              Post[]    @relation("UserPosts")
-  likes              Like[]
-  comments           Comment[]
-  flames    Flame[] 
+  id                String    @id @default(uuid())
+  name              String
+  email             String    @unique
+  phone             String
+  birthDate         DateTime
+  city              String
+  password          String
+  userType          String
+  role              String
+  interest          String
+  isFirstJob        Boolean   @default(false)
+  isFromRS          Boolean   @default(false)
+  establishmentName String?
+  createdAt         DateTime  @default(now())
+  comments          Comment[]
+  flames            Flame[]
+  likes             Like[]
+  posts             Post[]    @relation("UserPosts")
 }
-
 
 model Post {
-  id          String     @id @default(uuid())
-  content     String?    // ← agora opcional
-  imageUrl    String?    // ← renomeado para mais clareza
-  tags        String[]   // ← lista de tags (usada por contratantes/estabelecimentos)
-  createdAt   DateTime   @default(now())
-
-  userId      String
-  user        User       @relation("UserPosts", fields: [userId], references: [id])
-
-  likes       Like[]
-  comments    Comment[]
-  flames    Flame[] 
+  id        String    @id @default(uuid())
+  content   String?
+  createdAt DateTime  @default(now())
+  userId    String
+  imageUrl  String?
+  tags      String[]
+  comments  Comment[]
+  flames    Flame[]
+  likes     Like[]
+  user      User      @relation("UserPosts", fields: [userId], references: [id])
 }
 
 model Like {
-  id        String     @id @default(uuid())
-  createdAt DateTime   @default(now())
-
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
   userId    String
   postId    String
-
-  user      User       @relation(fields: [userId], references: [id])
-  post      Post       @relation(fields: [postId], references: [id])
+  post      Post     @relation(fields: [postId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, postId])
 }
 
 model Comment {
-  id        String     @id @default(uuid())
+  id        String   @id @default(uuid())
   content   String
-  createdAt DateTime   @default(now())
-
+  createdAt DateTime @default(now())
   userId    String
   postId    String
-
-  user      User       @relation(fields: [userId], references: [id])
-  post      Post       @relation(fields: [postId], references: [id])
+  post      Post     @relation(fields: [postId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
 }
+
 model Flame {
   id        String   @id @default(uuid())
   createdAt DateTime @default(now())
-
   userId    String
   postId    String
-
-  user      User     @relation(fields: [userId], references: [id])
   post      Post     @relation(fields: [postId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
 
-  @@unique([userId, postId]) // um usuário pode reagir com chama apenas uma vez por post
+  @@unique([userId, postId])
 }
