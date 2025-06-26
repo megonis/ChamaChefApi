@@ -13,19 +13,44 @@ const parseBRDate = (dateStr: string): Date | null => {
   return isNaN(date.getTime()) ? null : date;
 };
 
+const allowedFields = [
+  'name',
+  'email',
+  'password',
+  'birthDate',
+  'phone',
+  'city',
+  'userType',
+  'role',
+  'interest',
+];
+
 const registerHandler = async (req: Request, res: Response) => {
+  // Extrai e valida apenas os campos permitidos, na ordem correta
   const {
     name,
     email,
-    phone,
-    birthDate,
-    city,
     password,
+    birthDate,
+    phone,
+    city,
     userType,
+    role,
+    interest,
   } = req.body;
 
+  // Verifica se há campos extras
+  const extraFields = Object.keys(req.body).filter(
+    (key) => !allowedFields.includes(key)
+  );
+  if (extraFields.length > 0) {
+    return res.status(400).json({
+      error: `Campos não permitidos: ${extraFields.join(', ')}`,
+    });
+  }
+
   // Verifica campos obrigatórios
-  if (!name || !email || !phone || !birthDate || !city || !password || !userType) {
+  if (!name || !email || !password || !birthDate || !phone || !city || !userType || !role || !interest) {
     return res.status(400).json({ error: 'Preencha todos os campos obrigatórios.' });
   }
 
@@ -54,8 +79,8 @@ const registerHandler = async (req: Request, res: Response) => {
       city,
       password: hashedPassword,
       userType,
-      role: req.body.role ?? 'user', // default or from request
-      interest: req.body.interest ?? '', // default or from request
+      role,
+      interest,
     },
   });
 
@@ -64,6 +89,8 @@ const registerHandler = async (req: Request, res: Response) => {
     name: user.name,
     email: user.email,
     userType: user.userType,
+    role: user.role,
+    interest: user.interest,
   });
 };
 

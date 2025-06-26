@@ -1,12 +1,11 @@
+import dotenv from 'dotenv';
+dotenv.config();
 import express, { Request, Response } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 
 import registerRoutes from './routes/register';
 import loginRoutes from './routes/login';
 import completeRoutes from './routes/complete';
-
-dotenv.config();
 
 const app = express();
 app.use(cors());

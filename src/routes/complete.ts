@@ -23,9 +23,7 @@ const completeRegisterHandler: RequestHandler = async (req, res) => {
     userType,
     role,
     interest,
-    isFirstJob,
-    isFromRS,
-    establishmentName
+    establishmentName // opcional
   } = req.body;
 
   // Validação básica
@@ -54,13 +52,11 @@ const completeRegisterHandler: RequestHandler = async (req, res) => {
       email,
       phone,
       birthDate: parsedBirthDate,
-      city: city ?? '', // pode ajustar como preferir
+      city: city ?? '',
       password: hashedPassword,
       userType,
       role,
       interest,
-      isFirstJob: Boolean(isFirstJob),
-      isFromRS: Boolean(isFromRS),
       establishmentName: establishmentName ?? null,
     }
   });
