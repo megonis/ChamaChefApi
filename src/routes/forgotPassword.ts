@@ -333,25 +333,95 @@ router.post('/verify-reset-code', async (req: express.Request, res: express.Resp
 
 // POST /api/reset-password
 router.post('/reset-password', async (req: express.Request, res: express.Response) => {
-  const { email, code, newPassword } = req.body;
-  if (!email || !code || !newPassword) return res.status(400).json({ error: 'Dados obrigatórios faltando.' });
+  console.log('[RESET PASSWORD] Iniciando processo de redefinição de senha');
+  
+  try {
+    const { email, code, newPassword } = req.body;
+    console.log('[RESET PASSWORD] Dados recebidos - Email:', email, 'Código fornecido:', !!code, 'Nova senha fornecida:', !!newPassword);
+    
+    // 1. VALIDAR DADOS OBRIGATÓRIOS
+    if (!email || !code || !newPassword) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Dados obrigatórios faltando.' 
+      });
+    }
 
-  const user = await prisma.user.findUnique({ where: { email } }) as any;
-  if (!user || !user.resetCode || !user.resetCodeExpires) return res.status(400).json({ error: 'Código inválido.' });
-  if (user.resetCode !== code) return res.status(400).json({ error: 'Código inválido.' });
-  if (new Date() > user.resetCodeExpires) return res.status(400).json({ error: 'Código expirado.' });
+    // 2. BUSCAR USUÁRIO E VALIDAR CÓDIGO
+    const user = await prisma.user.findUnique({ 
+      where: { email },
+      select: { 
+        id: true, 
+        email: true, 
+        password: true, 
+        resetCode: true, 
+        resetCodeExpires: true 
+      }
+    }) as any;
+    
+    console.log('[RESET PASSWORD] Usuário encontrado:', !!user);
+    console.log('[RESET PASSWORD] Código válido:', user?.resetCode === code);
+    console.log('[RESET PASSWORD] Código não expirado:', user?.resetCodeExpires ? new Date() <= user.resetCodeExpires : false);
+    
+    if (!user || !user.resetCode || !user.resetCodeExpires) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Código inválido.' 
+      });
+    }
+    
+    if (user.resetCode !== code) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Código inválido.' 
+      });
+    }
+    
+    if (new Date() > user.resetCodeExpires) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Código expirado.' 
+      });
+    }
 
-  const hashed = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { email },
-    data: {
-      password: hashed,
-      resetCode: null,
-      resetCodeExpires: null,
-    } as any,
-  });
+    // 3. NOVA VALIDAÇÃO: Verificar se a nova senha é igual à atual
+    console.log('[RESET PASSWORD] Verificando se nova senha é diferente da atual...');
+    const isSamePassword = await bcrypt.compare(newPassword, user.password);
+    
+    if (isSamePassword) {
+      console.log('[RESET PASSWORD] Nova senha é igual à atual - rejeitando');
+      return res.status(400).json({ 
+        success: false, 
+        error: 'A nova senha deve ser diferente da senha atual.' 
+      });
+    }
+    
+    console.log('[RESET PASSWORD] Nova senha é diferente da atual - prosseguindo');
 
-  res.json({ success: true });
+    // 4. HASH DA NOVA SENHA E ATUALIZAÇÃO
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { email },
+      data: {
+        password: hashed,
+        resetCode: null,
+        resetCodeExpires: null,
+      } as any,
+    });
+
+    console.log('[RESET PASSWORD] Senha atualizada com sucesso');
+    res.status(200).json({ 
+      success: true, 
+      message: 'Senha redefinida com sucesso.' 
+    });
+    
+  } catch (error) {
+    console.error('[RESET PASSWORD] Erro interno:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Erro interno do servidor.' 
+    });
+  }
 });
 
 export default router;
