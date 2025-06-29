@@ -1,48 +1,79 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { prisma } from '../lib/prisma';
+import { generateToken } from '../lib/jwt';
 
 const router = Router();
 
 router.post('/login', async (req: Request, res: Response): Promise<void> => {
-  // Log de chegada da requisição
-  console.log('[LOGIN] Requisição recebida:', { email: req.body?.email, timestamp: new Date().toISOString() });
-
   try {
     const { email, password } = req.body;
 
+    // 1. VALIDAR DADOS OBRIGATÓRIOS
     if (!email || !password) {
-      res.status(400).json({ error: 'Email e senha são obrigatórios.' });
+      res.status(400).json({ 
+        success: false,
+        message: 'Email e senha são obrigatórios'
+      });
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    // 2. VERIFICAR SE USUÁRIO EXISTE
+    const user = await prisma.user.findUnique({ 
+      where: { email },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        password: true,
+        userType: true,
+        role: true,
+        interest: true
+      }
+    });
+    
     if (!user) {
-      console.log('[LOGIN] Usuário não encontrado:', email);
-      res.status(404).json({ error: 'Usuário não encontrado.' });
+      res.status(401).json({ 
+        success: false,
+        message: 'Email ou senha incorretos'
+      });
       return;
     }
 
+    // 3. VERIFICAR SENHA
     const passwordMatch = await bcrypt.compare(password, user.password);
     if (!passwordMatch) {
-      console.log('[LOGIN] Senha incorreta para:', email);
-      res.status(401).json({ error: 'Senha incorreta.' });
+      res.status(401).json({ 
+        success: false,
+        message: 'Email ou senha incorretos'
+      });
       return;
     }
 
-    console.log('[LOGIN] Login realizado com sucesso para:', email);
+    // 4. LOGIN REALIZADO COM SUCESSO
+    const token = generateToken({
+      userId: user.id,
+      email: user.email,
+      userType: user.userType
+    });
+    
     res.status(200).json({
-      message: 'Login realizado com sucesso!',
+      success: true,
+      message: 'Login realizado com sucesso',
       user: {
         id: user.id,
         name: user.name,
         email: user.email,
-        userType: user.userType,
+        role: user.role
       },
+      token: token
     });
+    
   } catch (error) {
-    console.error('[LOGIN] Erro inesperado:', error);
-    res.status(500).json({ error: 'Erro interno no servidor.' });
+    res.status(500).json({ 
+      success: false,
+      message: 'Erro interno do servidor'
+    });
   }
 });
 

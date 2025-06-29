@@ -23,13 +23,8 @@ const transporter = nodemailer.createTransport({
 
 // POST /api/forgot-password
 router.post('/forgot-password', async (req: express.Request, res: express.Response) => {
-  console.log('[FORGOT PASSWORD] Iniciando processo de redefinição de senha');
-  console.log('[FORGOT PASSWORD] EMAIL_USER:', process.env.EMAIL_USER);
-  console.log('[FORGOT PASSWORD] EMAIL_PASS configurado:', !!process.env.EMAIL_PASS);
-  
   try {
     const { email } = req.body;
-    console.log('[FORGOT PASSWORD] Email recebido:', email);
     
     if (!email) {
       return res.status(400).json({ 
@@ -43,11 +38,9 @@ router.post('/forgot-password', async (req: express.Request, res: express.Respon
       where: { email }, 
       select: { id: true, email: true } 
     });
-    console.log('[FORGOT PASSWORD] Usuário encontrado:', !!user);
     
     // 2. SE EMAIL NÃO EXISTE, RETORNAR ERRO 404
     if (!user) {
-      console.log('[FORGOT PASSWORD] Email não cadastrado:', email);
       return res.status(404).json({ 
         success: false, 
         error: 'Email não cadastrado' 
@@ -56,7 +49,6 @@ router.post('/forgot-password', async (req: express.Request, res: express.Respon
 
     // 3. EMAIL EXISTE - GERAR CÓDIGO E PROSSEGUIR
     const code = generateCode();
-    console.log('[FORGOT PASSWORD] Código gerado:', code);
     
     // 4. SALVAR CÓDIGO NO BANCO (com expiração de 15 minutos)
     await prisma.user.update({
@@ -66,10 +58,8 @@ router.post('/forgot-password', async (req: express.Request, res: express.Respon
         resetCodeExpires: new Date(Date.now() + 15 * 60000),
       } as any,
     });
-    console.log('[FORGOT PASSWORD] Código salvo no banco de dados');
 
     // 5. ENVIAR EMAIL COM O CÓDIGO
-    console.log('[FORGOT PASSWORD] Tentando enviar e-mail...');
     const info = await transporter.sendMail({
       from: process.env.EMAIL_USER,
       to: email,
@@ -301,7 +291,6 @@ router.post('/forgot-password', async (req: express.Request, res: express.Respon
         </html>
       `,
     });
-    console.log('[FORGOT PASSWORD] E-mail enviado com sucesso:', info.messageId);
     
     // 6. RETORNAR SUCESSO COM MENSAGEM
     res.status(200).json({ 
@@ -337,7 +326,6 @@ router.post('/reset-password', async (req: express.Request, res: express.Respons
   
   try {
     const { email, code, newPassword } = req.body;
-    console.log('[RESET PASSWORD] Dados recebidos - Email:', email, 'Código fornecido:', !!code, 'Nova senha fornecida:', !!newPassword);
     
     // 1. VALIDAR DADOS OBRIGATÓRIOS
     if (!email || !code || !newPassword) {
@@ -358,10 +346,6 @@ router.post('/reset-password', async (req: express.Request, res: express.Respons
         resetCodeExpires: true 
       }
     }) as any;
-    
-    console.log('[RESET PASSWORD] Usuário encontrado:', !!user);
-    console.log('[RESET PASSWORD] Código válido:', user?.resetCode === code);
-    console.log('[RESET PASSWORD] Código não expirado:', user?.resetCodeExpires ? new Date() <= user.resetCodeExpires : false);
     
     if (!user || !user.resetCode || !user.resetCodeExpires) {
       return res.status(400).json({ 
@@ -420,6 +404,44 @@ router.post('/reset-password', async (req: express.Request, res: express.Respons
     res.status(500).json({ 
       success: false, 
       error: 'Erro interno do servidor.' 
+    });
+  }
+});
+
+// POST /api/check-email - Verificar se email já existe no banco
+router.post('/check-email', async (req: express.Request, res: express.Response) => {
+  console.log('[CHECK EMAIL] Iniciando verificação de email');
+  
+  try {
+    const { email } = req.body;
+    
+    // 1. VALIDAR SE EMAIL FOI FORNECIDO
+    if (!email) {
+      console.log('[CHECK EMAIL] Email não fornecido');
+      return res.status(400).json({ 
+        error: 'Email é obrigatório' 
+      });
+    }
+
+    // 2. VERIFICAR SE EMAIL EXISTE NO BANCO DE DADOS
+    console.log('[CHECK EMAIL] Verificando existência do email no banco...');
+    const existingUser = await prisma.user.findUnique({ 
+      where: { email },
+      select: { id: true } // Só precisamos saber se existe, não precisamos dos dados
+    });
+    
+    const emailExists = !!existingUser;
+    console.log('[CHECK EMAIL] Email existe:', emailExists);
+
+    // 3. RETORNAR RESULTADO
+    return res.status(200).json({
+      exists: emailExists
+    });
+    
+  } catch (error) {
+    console.error('[CHECK EMAIL] Erro interno:', error);
+    return res.status(500).json({ 
+      error: 'Erro interno do servidor' 
     });
   }
 });
