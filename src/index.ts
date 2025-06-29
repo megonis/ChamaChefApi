@@ -24,4 +24,6 @@ app.get('/', (req: Request, res: Response) => {
 });
 
 // Inicialização do servidor
-app.listen(3333, '0.0.0.0');
+app.listen(3333, '0.0.0.0', () => {
+  console.log('🔥 Server running at http://localhost:3333');
+});
