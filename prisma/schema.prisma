@@ -19,7 +19,6 @@ model User {
   role              String
   interest          String
   isFirstJob        Boolean   @default(false)
-  isFromRS          Boolean   @default(false)
   establishmentName String?
   createdAt         DateTime  @default(now())
   comments          Comment[]
@@ -32,7 +31,7 @@ model User {
 
 model Post {
   id        String    @id @default(uuid())
-  content   String?
+  caption   String?   
   createdAt DateTime  @default(now())
   userId    String
   imageUrl  String?
