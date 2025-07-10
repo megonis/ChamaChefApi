@@ -26,6 +26,6 @@ app.get('/', (req: Request, res: Response) => {
 });
 
 // Inicialização do servidor
-app.listen(3333, '192.168.0.142', () => {
-  console.log('🔥 Server running at http://192.168.0.142:3333');
+app.listen(3333, '10.1.143.228', () => {
+  console.log('🔥 Server running at http://10.1.143.228:3333');
 });
