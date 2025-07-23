@@ -13,16 +13,12 @@ export interface JwtPayload {
   userType: string;
 }
 
-/**
- * Gera um token JWT para o usuário
- */
+// Gera um token JWT para o usuário
 export function generateToken(payload: JwtPayload): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
-/**
- * Verifica e decodifica um token JWT
- */
+// Verifica e decodifica um token JWT
 export function verifyToken(token: string): JwtPayload | null {
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
@@ -33,12 +29,10 @@ export function verifyToken(token: string): JwtPayload | null {
   }
 }
 
-/**
- * Middleware para verificar autenticação
- */
+// Middleware para verificar autenticação
 export function authenticateToken(req: any, res: any, next: any) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
+  const token = authHeader && authHeader.split(' ')[1]; 
 
   if (!token) {
     return res.status(401).json({

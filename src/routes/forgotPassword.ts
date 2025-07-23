@@ -427,7 +427,7 @@ router.post('/check-email', async (req: express.Request, res: express.Response) 
     console.log('[CHECK EMAIL] Verificando existência do email no banco...');
     const existingUser = await prisma.user.findUnique({ 
       where: { email },
-      select: { id: true } // Só precisamos saber se existe, não precisamos dos dados
+      select: { id: true } 
     });
     
     const emailExists = !!existingUser;
