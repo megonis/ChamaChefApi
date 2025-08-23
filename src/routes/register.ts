@@ -12,7 +12,6 @@ const parseBRDate = (dateStr: string): Date | null => {
   const date = new Date(isoDateStr);
   return isNaN(date.getTime()) ? null : date;
 };
-
 const allowedFields = [
   'name',
   'email',
