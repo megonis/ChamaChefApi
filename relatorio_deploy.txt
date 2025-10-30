@@ -1,0 +1,123 @@
+# Relatório de Deploy da API ChamaChef
+
+## 1. Objetivo
+
+O objetivo foi realizar o deploy da aplicação `chamachef-api`, uma API em Node.js com TypeScript, Express e Prisma, para o Google Cloud Platform.
+
+---
+
+## 2. Análise Inicial do Projeto
+
+- **Tecnologias:** Node.js, TypeScript, Express, Prisma ORM.
+- **Banco de Dados:** PostgreSQL (hospedado na NeonDB).
+- **Alvo do Deploy:** Google Cloud Run (inferido pelo arquivo `.gcloudignore`).
+- **Scripts Importantes (`package.json`):**
+  - `build`: `tsc` (compila TypeScript para JavaScript).
+  - `start`: `prisma migrate deploy && node dist/index.js` (executa migrações e inicia o servidor).
+  - `postinstall`: `prisma generate` (gera o Prisma Client após a instalação).
+
+---
+
+## 3. Jornada do Deploy: Erros e Soluções
+
+O processo de deploy passou por múltiplos ciclos de tentativa e erro. Abaixo estão os problemas encontrados e como foram resolvidos.
+
+### Erro 1: Falha de Build - `package.json` ausente
+- **Sintoma:** `Build failed`.
+- **Diagnóstico:** O log de build mostrou `Error: ENOENT: no such file or directory, open '/app/package.json'`. O processo de build automático do Google não estava copiando o `package.json` para o estágio de compilação.
+- **Solução:** Foi introduzido um `Dockerfile` de múltiplos estágios para controlar o processo de build manualmente.
+
+### Erro 2: Inconsistência no Código - `prisma` vs `getPrismaClient`
+- **Sintoma:** Erros de compilação do TypeScript reportados localmente.
+- **Diagnóstico:** O código-fonte usava duas maneiras diferentes de acessar o Prisma Client. Alguns arquivos usavam `import { prisma }` e outros `import { getPrismaClient }`.
+- **Solução:** O código foi padronizado. O arquivo `src/lib/prisma.ts` foi alterado para exportar diretamente a constante `prisma`, e todos os outros arquivos (`register.ts`, etc.) foram ajustados para usar este novo padrão.
+
+### Erro 3: Variável de Ambiente Reservada - `PORT`
+- **Sintoma:** `Deployment failed` com a mensagem `The following reserved env names were provided: PORT`.
+- **Diagnóstico:** O comando de deploy estava tentando definir a variável `PORT`, que é um nome reservado e gerenciado automaticamente pelo Cloud Run.
+- **Solução:** A variável `PORT=8080` foi removida do comando `gcloud run deploy`.
+
+### Erro 4: Falha de Inicialização do Container - `bcrypt` e `package.json`
+- **Sintoma:** `Container failed to start`.
+- **Diagnóstico:** Os logs de execução mostraram dois problemas:
+    1. `Error: Cannot find module '.../bcrypt_lib.node'`: O módulo nativo do `bcrypt` estava quebrado devido à forma como o `Dockerfile` de 4 estágios copiava o `node_modules`.
+    2. `Error: ENOENT ... Could not read package.json`: O `package.json` não estava sendo incluído na imagem final do container, impedindo o `npm start` de funcionar.
+- **Solução:** O `Dockerfile` foi substituído por uma versão de 2 estágios mais simples e robusta, que constrói os módulos nativos corretamente e inclui o `package.json` na imagem final.
+
+### Erro 5: Falha de Build - `schema.prisma` ausente
+- **Sintoma:** `Build failed`.
+- **Diagnóstico:** O log de build mostrou `Error: Could not find Prisma Schema`. O `npm install` (que roda `prisma generate`) era executado antes do `Dockerfile` copiar a pasta `prisma`.
+- **Solução:** A ordem dos comandos no `Dockerfile` foi corrigida para copiar o `prisma/schema.prisma` *antes* de executar `npm install`.
+
+---
+
+## 4. Configuração Final de Deploy
+
+Após todas as correções, a configuração final que resultou em um deploy bem-sucedido foi:
+
+### 4.1. Dockerfile Final
+
+```Dockerfile
+# Estágio 1: Build
+FROM node:20-slim AS builder
+WORKDIR /app
+
+# Instala o OpenSSL, necessário para o Prisma e Bcrypt
+RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+
+# Copia o essencial para o NPM install funcionar
+COPY package*.json ./ 
+RUN mkdir -p prisma
+COPY prisma/schema.prisma ./prisma/schema.prisma
+
+# Instala as dependências (agora o `postinstall` do prisma vai funcionar)
+RUN npm install
+
+# Copia o resto do código-fonte
+COPY . .
+
+# Compila o TypeScript (o prisma generate já rodou no postinstall)
+RUN npm run build
+
+
+# Estágio 2: Imagem Final
+FROM node:20-slim AS runner
+WORKDIR /app
+
+# Instala o OpenSSL para o runtime
+RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+
+# Copia o package.json (essencial para o npm start)
+COPY package.json ./
+
+# Copia os artefatos do estágio de build
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/prisma ./prisma
+
+# Expõe a porta e define o comando de start
+EXPOSE 8080
+CMD ["npm", "start"]
+```
+
+### 4.2. Comando de Deploy Final
+
+```bash
+gcloud run deploy chamachef-api-stg \
+  --source . \
+  --allow-unauthenticated \
+  --set-env-vars "DATABASE_URL=URL_DO_BANCO,JWT_SECRET=CHAVE_SECRETA,NODE_ENV=production" \
+  --timeout=600 \
+  --min-instances=1 \
+  --max-instances=3 \
+  --region=southamerica-east1
+```
+
+**URL do Serviço:** `https://chamachef-api-stg-722481930201.southamerica-east1.run.app`
+
+---
+
+## 5. Próximos Passos e Boas Práticas
+
+- **Segurança:** As variáveis de ambiente (`DATABASE_URL`, `JWT_SECRET`) não devem ser passadas diretamente no comando. A prática recomendada é usar o **Google Secret Manager**.
+- **Colaboração:** Para adicionar novos desenvolvedores ao projeto, é necessário conceder permissões no painel de **IAM e Administrador** do Google Cloud. Papéis recomendados: `Administrador do Cloud Run`, `Editor do Cloud Build`, `Usuário da conta de serviço`.
