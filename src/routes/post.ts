@@ -28,6 +28,9 @@ router.post('/posts', upload.single('image'), async (req, res) => {
     return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
   }
 
+  console.log('Request body:', req.body);
+  console.log('Received userId:', userId);
+
   try {
     const post = await prisma.post.create({
       data: {
@@ -40,7 +43,14 @@ router.post('/posts', upload.single('image'), async (req, res) => {
 
     return res.status(201).json(post);
   } catch (err) {
-    console.error('Erro ao criar publicação:', err);
+    if (err instanceof Error) {
+      console.error('Erro ao criar publicação:', err.message);
+      // Check for specific Prisma error codes if needed
+      if ('code' in err && err.code === 'P2003') {
+        return res.status(400).json({ error: 'userId inválido. O usuário não existe.' });
+      }
+    }
+    console.error('Erro ao criar publicação (objeto):', err);
     return res.status(500).json({ error: 'Erro ao criar publicação.' });
   }
 });
