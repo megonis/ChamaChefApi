@@ -1,3 +1,11 @@
+# Itens comuns para não mandar
+.git
 node_modules
-# Keep environment variables out of version control
+dist
 .env
+Dockerfile
+docker-compose.yml
+
+# GARANTA que prisma/ NÃO seja ignorado
+
+!prisma/
