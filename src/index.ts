@@ -27,6 +27,7 @@ app.get('/', (_req: Request, res: Response) => {
   res.send('🚀 API online!');
 });
 
+<<<<<<< HEAD
 // Health check único
 app.get('/healthz', (_req: Request, res: Response) => {
   res.json({ status: 'ok' });
@@ -38,4 +39,9 @@ const host = '0.0.0.0'; // 👈 importante no Cloud Run
 
 app.listen(port, host, () => {
   console.log(`API ouvindo em http://${host}:${port}`);
+=======
+// Inicialização do servidor
+app.listen(3333, '192.168.0.4', () => {
+  console.log('🔥 Server running at http://192.168.0.4:3333');
+>>>>>>> c674508aac13967cce82ebad3e33f0541007f2bb
 });
