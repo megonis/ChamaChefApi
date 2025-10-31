@@ -23,73 +23,77 @@ const upload = multer({
 
 // Rota para criar nova publicação
 router.post('/posts', upload.single('image'), async (req, res) => {
-  const { caption, tags, userId } = req.body;
-
-  // Validar e converter as tags
-  let parsedTags: string[] = [];
   try {
-    parsedTags = tags ? JSON.parse(tags) : [];
-    if (!Array.isArray(parsedTags)) {
+    const { caption, tags, userId } = req.body;
+
+    // Validar e converter as tags
+    let parsedTags: string[] = [];
+    try {
+      parsedTags = tags ? JSON.parse(tags) : [];
+      if (!Array.isArray(parsedTags)) {
+        return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
+      }
+    } catch (err) {
+      console.error('Erro ao fazer parse das tags:', err);
       return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
     }
-  } catch (err) {
-    console.error('Erro ao fazer parse das tags:', err);
-    return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
-  }
 
-  console.log('Request body:', req.body);
-  console.log('Received userId:', userId);
+    console.log('Request body:', req.body);
+    console.log('Received userId:', userId);
 
-  let imageUrl: string | null = null;
+    let imageUrl: string | null = null;
 
-  const createPost = async (imageUrl: string | null) => {
-    try {
-      const post = await prisma.post.create({
-        data: {
-          caption,
-          imageUrl,
-          userId,
-          tags: parsedTags,
-        },
-      });
-      return res.status(201).json(post);
-    } catch (err) {
-      if (err instanceof Error) {
-        console.error('Erro ao criar publicação:', err.message);
-        if ('code' in err && err.code === 'P2003') {
-          return res.status(400).json({ error: 'userId inválido. O usuário não existe.' });
+    const createPost = async (imageUrl: string | null) => {
+      try {
+        const post = await prisma.post.create({
+          data: {
+            caption,
+            imageUrl,
+            userId,
+            tags: parsedTags,
+          },
+        });
+        return res.status(201).json(post);
+      } catch (err) {
+        if (err instanceof Error) {
+          console.error('Erro ao criar publicação:', err.message);
+          if ('code' in err && err.code === 'P2003') {
+            return res.status(400).json({ error: 'userId inválido. O usuário não existe.' });
+          }
         }
+        console.error('Erro ao criar publicação (objeto):', err);
+        return res.status(500).json({ error: 'Erro ao criar publicação.' });
       }
-      console.error('Erro ao criar publicação (objeto):', err);
-      return res.status(500).json({ error: 'Erro ao criar publicação.' });
+    };
+
+    // Processar imagem (se houver)
+    if (req.file) {
+      const originalName = req.file.originalname;
+      const extension = path.extname(originalName);
+      const newFileName = `${userId}-${Date.now()}${extension}`;
+
+      const blob = bucket.file(newFileName);
+      const blobStream = blob.createWriteStream({
+              resumable: false,      });
+
+      blobStream.on('error', (err) => {
+        console.error('Erro no upload para o GCS:', err);
+        return res.status(500).json({ error: 'Erro ao fazer upload da imagem.' });
+      });
+
+      blobStream.on('finish', () => {
+        imageUrl = `https://storage.googleapis.com/${bucket.name}/${blob.name}`;
+        createPost(imageUrl);
+      });
+
+      blobStream.end(req.file.buffer);
+    } else {
+      // If no image, create post directly
+      createPost(null);
     }
-  };
-
-  // Processar imagem (se houver)
-  if (req.file) {
-    const originalName = req.file.originalname;
-    const extension = path.extname(originalName);
-    const newFileName = `${userId}-${Date.now()}${extension}`;
-
-    const blob = bucket.file(newFileName);
-    const blobStream = blob.createWriteStream({
-      resumable: false,
-    });
-
-    blobStream.on('error', (err) => {
-      console.error('Erro no upload para o GCS:', err);
-      return res.status(500).json({ error: 'Erro ao fazer upload da imagem.' });
-    });
-
-    blobStream.on('finish', () => {
-      imageUrl = `https://storage.googleapis.com/${bucket.name}/${blob.name}`;
-      createPost(imageUrl);
-    });
-
-    blobStream.end(req.file.buffer);
-  } else {
-    // If no image, create post directly
-    createPost(null);
+  } catch (error) {
+    console.error('Erro inesperado na rota /posts:', error);
+    res.status(500).json({ error: 'Ocorreu um erro inesperado.' });
   }
 });
 
