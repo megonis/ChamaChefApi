@@ -1,28 +1,37 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import multer from 'multer';
+import { Storage } from '@google-cloud/storage';
 import path from 'path';
 
 const router = Router();
 
-// Configuração do multer para salvar arquivos localmente
-const upload = multer({ dest: path.join(__dirname, '../../uploads/') });
+// Initialize Google Cloud Storage
+// Make sure you have set up Google Cloud authentication correctly
+// (e.g., by setting the GOOGLE_APPLICATION_CREDENTIALS environment variable)
+const storage = new Storage();
+const bucketName = 'run-sources-chamachef-southamerica-east1'; // <-- TODO: Replace with your bucket name
+const bucket = storage.bucket(bucketName);
+
+// Configure multer for in-memory storage
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB limit
+  },
+});
 
 // Rota para criar nova publicação
 router.post('/posts', upload.single('image'), async (req, res) => {
   const { caption, tags, userId } = req.body;
-  let imageUrl: string | null = null;
-
-  // Processar imagem (se houver)
-  if (req.file) {
-    imageUrl = `/uploads/${req.file.filename}`;
-  }
 
   // Validar e converter as tags
   let parsedTags: string[] = [];
   try {
     parsedTags = tags ? JSON.parse(tags) : [];
-    if (!Array.isArray(parsedTags)) throw new Error(); // Garante que seja array
+    if (!Array.isArray(parsedTags)) {
+      return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
+    }
   } catch (err) {
     console.error('Erro ao fazer parse das tags:', err);
     return res.status(400).json({ error: 'Formato de tags inválido. Envie como array JSON.' });
@@ -31,27 +40,56 @@ router.post('/posts', upload.single('image'), async (req, res) => {
   console.log('Request body:', req.body);
   console.log('Received userId:', userId);
 
-  try {
-    const post = await prisma.post.create({
-      data: {
-        caption,
-        imageUrl,
-        userId,
-        tags: parsedTags,
-      },
+  let imageUrl: string | null = null;
+
+  const createPost = async (imageUrl: string | null) => {
+    try {
+      const post = await prisma.post.create({
+        data: {
+          caption,
+          imageUrl,
+          userId,
+          tags: parsedTags,
+        },
+      });
+      return res.status(201).json(post);
+    } catch (err) {
+      if (err instanceof Error) {
+        console.error('Erro ao criar publicação:', err.message);
+        if ('code' in err && err.code === 'P2003') {
+          return res.status(400).json({ error: 'userId inválido. O usuário não existe.' });
+        }
+      }
+      console.error('Erro ao criar publicação (objeto):', err);
+      return res.status(500).json({ error: 'Erro ao criar publicação.' });
+    }
+  };
+
+  // Processar imagem (se houver)
+  if (req.file) {
+    const originalName = req.file.originalname;
+    const extension = path.extname(originalName);
+    const newFileName = `${userId}-${Date.now()}${extension}`;
+
+    const blob = bucket.file(newFileName);
+    const blobStream = blob.createWriteStream({
+      resumable: false,
     });
 
-    return res.status(201).json(post);
-  } catch (err) {
-    if (err instanceof Error) {
-      console.error('Erro ao criar publicação:', err.message);
-      // Check for specific Prisma error codes if needed
-      if ('code' in err && err.code === 'P2003') {
-        return res.status(400).json({ error: 'userId inválido. O usuário não existe.' });
-      }
-    }
-    console.error('Erro ao criar publicação (objeto):', err);
-    return res.status(500).json({ error: 'Erro ao criar publicação.' });
+    blobStream.on('error', (err) => {
+      console.error('Erro no upload para o GCS:', err);
+      return res.status(500).json({ error: 'Erro ao fazer upload da imagem.' });
+    });
+
+    blobStream.on('finish', () => {
+      imageUrl = `https://storage.googleapis.com/${bucket.name}/${blob.name}`;
+      createPost(imageUrl);
+    });
+
+    blobStream.end(req.file.buffer);
+  } else {
+    // If no image, create post directly
+    createPost(null);
   }
 });
 
