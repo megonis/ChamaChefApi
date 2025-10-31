@@ -10,6 +10,7 @@ import loginRoutes from './routes/login';
 import completeRoutes from './routes/complete';
 import forgotPasswordRoutes from './routes/forgotPassword';
 import postRoutes from './routes/post';
+import userRoutes from './routes/user';
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.use('/api', loginRoutes);
 app.use('/api', completeRoutes);
 app.use('/api', forgotPasswordRoutes);
 app.use('/api', postRoutes);
+app.use('/api', userRoutes);
 
 app.get('/', (_req: Request, res: Response) => {
   res.send('🚀 API online!');
