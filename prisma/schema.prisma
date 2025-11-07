@@ -20,6 +20,8 @@ model User {
   interest          String
   isFirstJob        Boolean   @default(false)
   establishmentName String?
+  profilePicture    String?
+  coverPicture      String?
   createdAt         DateTime  @default(now())
   comments          Comment[]
   flames            Flame[]
