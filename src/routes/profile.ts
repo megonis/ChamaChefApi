@@ -33,14 +33,24 @@ router.put(
 
       // Upload profile picture if it exists
       if (files.profilePicture?.[0]) {
-        const profilePictureUrl = await uploadToGCS(files.profilePicture[0]);
-        dataToUpdate.profilePicture = profilePictureUrl;
+        try {
+          const profilePictureUrl = await uploadToGCS(files.profilePicture[0]);
+          dataToUpdate.profilePicture = profilePictureUrl;
+        } catch (uploadError) {
+          console.error('Erro ao fazer upload da foto de perfil para GCS:', uploadError);
+          return res.status(500).json({ message: 'Erro ao fazer upload da foto de perfil.', error: (uploadError as Error).message });
+        }
       }
 
       // Upload cover picture if it exists
       if (files.coverPicture?.[0]) {
-        const coverPictureUrl = await uploadToGCS(files.coverPicture[0]);
-        dataToUpdate.coverPicture = coverPictureUrl;
+        try {
+          const coverPictureUrl = await uploadToGCS(files.coverPicture[0]);
+          dataToUpdate.coverPicture = coverPictureUrl;
+        } catch (uploadError) {
+          console.error('Erro ao fazer upload da foto de capa para GCS:', uploadError);
+          return res.status(500).json({ message: 'Erro ao fazer upload da foto de capa.' });
+        }
       }
       
       if (Object.keys(dataToUpdate).length === 0) {
@@ -69,7 +79,7 @@ router.put(
       });
     } catch (error) {
       console.error('Erro ao atualizar o perfil:', error);
-      res.status(500).json({ message: 'Ocorreu um erro no servidor ao atualizar o perfil.' });
+      res.status(500).json({ message: 'Ocorreu um erro no servidor ao atualizar o perfil.', error: (error as Error).message });
     }
   }
 );

@@ -25,6 +25,8 @@ router.get('/users/:id', async (req: Request, res: Response) => {
         name: true,
         birthDate: true,
         city: true,
+        profilePicture: true,
+        coverPicture: true,
       },
     });
 
@@ -38,6 +40,8 @@ router.get('/users/:id', async (req: Request, res: Response) => {
       name: user.name,
       age: age,
       city: user.city,
+      profilePicture: user.profilePicture,
+      coverPicture: user.coverPicture,
     };
 
     return res.status(200).json(userProfile);

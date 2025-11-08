@@ -1,36 +1,36 @@
 import { Storage } from '@google-cloud/storage';
 import { v4 as uuidv4 } from 'uuid';
 
-// Initialize Google Cloud Storage
 const storage = new Storage();
-// Crie um bucket no Google Cloud Storage com o nome 'chamachef-profile-pictures'
-const bucketName = 'chamachef-profile-pictures'; 
+
+// pegue do env, com fallback
+const bucketName = process.env.GCS_BUCKET || 'chamachef-profile-pictures';
 const bucket = storage.bucket(bucketName);
 
-/**
- * Uploads a file to Google Cloud Storage and returns the public URL.
- * @param file The file to upload, as a Multer file object.
- * @returns The public URL of the uploaded file.
- */
 export const uploadToGCS = async (file: Express.Multer.File): Promise<string> => {
   const uniqueFilename = `${uuidv4()}-${file.originalname}`;
   const blob = bucket.file(uniqueFilename);
 
-  const blobStream = blob.createWriteStream({
-    resumable: false,
-    gzip: true,
-  });
-
-  return new Promise((resolve, reject) => {
-    blobStream.on('error', (err) => {
-      reject(err);
+  await new Promise<void>((resolve, reject) => {
+    const blobStream = blob.createWriteStream({
+      resumable: false,
+      gzip: true,
+      metadata: {
+        contentType: file.mimetype,
+        cacheControl: 'public, max-age=31536000',  // Opcional para CDN
+      },
     });
 
-    blobStream.on('finish', () => {
-      const publicUrl = `https://storage.googleapis.com/${bucket.name}/${blob.name}`;
-      resolve(publicUrl);
-    });
-
+    blobStream.on('error', reject);
+    blobStream.on('finish', () => resolve());
     blobStream.end(file.buffer);
   });
+
+  // Torna o arquivo público para que a URL funcione permanentemente
+  await blob.makePublic();
+
+  // Retorna a URL pública e permanente do arquivo
+  const publicUrl = `https://storage.googleapis.com/${bucketName}/${uniqueFilename}`;
+
+  return publicUrl; // Salve esta URL no seu banco de dados
 };
