@@ -96,7 +96,7 @@ router.get('/posts', async (_req, res) => {
     const posts = await prisma.post.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        user: { select: { name: true } },
+        user: { select: { name: true, profilePicture: true } },
       },
     });
 
