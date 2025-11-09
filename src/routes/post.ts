@@ -221,7 +221,7 @@ router.get('/posts/:postId/comments', async (req, res) => {
       where: { postId },
       orderBy: { createdAt: 'desc' },
       include: {
-        user: { select: { name: true } },
+        user: { select: { name: true, profilePicture: true } },
       },
     });
 
@@ -230,7 +230,10 @@ router.get('/posts/:postId/comments', async (req, res) => {
       id: c.id,
       content: c.content,
       createdAt: c.createdAt,
-      user: { name: c.user?.name ?? 'Usuário' },
+      user: {
+        name: c.user?.name ?? 'Usuário',
+        profilePicture: c.user?.profilePicture ?? null,
+      },
     }));
 
     res.json(normalized);
@@ -252,7 +255,7 @@ router.post('/posts/:postId/comments', async (req, res) => {
 
     const comment = await prisma.comment.create({
       data: { postId, userId, content: content.trim() },
-      include: { user: { select: { name: true } } },
+      include: { user: { select: { name: true, profilePicture: true } } },
     });
 
     const count = await prisma.comment.count({ where: { postId } });
@@ -263,7 +266,10 @@ router.post('/posts/:postId/comments', async (req, res) => {
         id: comment.id,
         content: comment.content,
         createdAt: comment.createdAt,
-        user: { name: comment.user?.name ?? 'Usuário' },
+        user: {
+          name: comment.user?.name ?? 'Usuário',
+          profilePicture: comment.user?.profilePicture ?? null,
+        },
       },
       comments: count,
     });
