@@ -81,8 +81,8 @@ router.post('/forgot-password', async (req: express.Request, res: express.Respon
       console.warn('[FORGOT PASSWORD] EMAIL_USER ou EMAIL_PASS nǜo configurados. C�digo gerado:', code);
       const status = isProduction ? 500 : 200;
       const response = isProduction
-        ? { success: false, error: 'Servi�o de email indispon�vel. Tente novamente mais tarde.' }
-        : { success: true, message: 'C�digo gerado localmente (email desativado).', code };
+        ? { success: false, error: 'Serviço de email indisponível. Tente novamente mais tarde.' }
+        : { success: true, message: 'Código gerado localmente (email desativado).', code };
       return res.status(status).json(response);
     }
 
