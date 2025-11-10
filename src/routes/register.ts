@@ -49,7 +49,7 @@ const registerHandler = async (req: Request, res: Response) => {
   }
 
   // Verifica campos obrigatórios
-  if (!name || !email || !password || !birthDate || !phone || !city || !userType || !role || !interest) {
+  if (!name || !email || !password || !birthDate || !phone || !city || !userType) {
     return res.status(400).json({ error: 'Preencha todos os campos obrigatórios.', received: req.body });
   }
 
@@ -68,6 +68,13 @@ const registerHandler = async (req: Request, res: Response) => {
   // Criptografa a senha
   const hashedPassword = await bcrypt.hash(password, 10);
 
+  const resolvedRole =
+    typeof role === 'string' && role.trim().length > 0 ? role : 'UNSPECIFIED';
+  const resolvedInterest =
+    typeof interest === 'string' && interest.trim().length > 0
+      ? interest
+      : 'UNSPECIFIED';
+
   // Cria o usuário
   const user = await prisma.user.create({
     data: {
@@ -78,8 +85,8 @@ const registerHandler = async (req: Request, res: Response) => {
       city,
       password: hashedPassword,
       userType,
-      role,
-      interest,
+      role: resolvedRole,
+      interest: resolvedInterest,
     },
   });
 
@@ -125,9 +132,6 @@ router.post('/register/complete', async (req: Request, res: Response) => {
     if (!phone) missingFields.push('phone');
     if (!city) missingFields.push('city');
     if (!userType) missingFields.push('userType');
-    if (!role) missingFields.push('role');
-    if (!interest) missingFields.push('interest');
-
     if (missingFields.length > 0) {
       return res.status(400).json({ 
         success: false,
@@ -162,6 +166,13 @@ router.post('/register/complete', async (req: Request, res: Response) => {
     // 4. CRIPTOGRAFAR SENHA
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    const resolvedRole =
+      typeof role === 'string' && role.trim().length > 0 ? role : 'UNSPECIFIED';
+    const resolvedInterest =
+      typeof interest === 'string' && interest.trim().length > 0
+        ? interest
+        : 'UNSPECIFIED';
+
     // 5. CRIAR USUÁRIO NO BANCO
     const user = await prisma.user.create({
       data: {
@@ -172,8 +183,8 @@ router.post('/register/complete', async (req: Request, res: Response) => {
         city,
         password: hashedPassword,
         userType,
-        role,
-        interest,
+        role: resolvedRole,
+        interest: resolvedInterest,
       },
       select: {
         id: true,
