@@ -10,6 +10,7 @@ import loginRoutes from './routes/login';
 import completeRoutes from './routes/complete';
 import forgotPasswordRoutes from './routes/forgotPassword';
 import postRoutes from './routes/post';
+import searchRoutes from './routes/search';
 import userRoutes from './routes/user';
 import profileRoutes from './routes/profile';
 
@@ -24,6 +25,7 @@ app.use('/api', loginRoutes);
 app.use('/api', completeRoutes);
 app.use('/api', forgotPasswordRoutes);
 app.use('/api', postRoutes);
+app.use('/api', searchRoutes);
 app.use('/api', userRoutes);
 app.use('/api', profileRoutes);
 
