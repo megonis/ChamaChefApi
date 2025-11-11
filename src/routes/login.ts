@@ -29,15 +29,16 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         userType: true,
         role: true,
         interest: true,
+        city: true,
         profilePicture: true,
         coverPicture: true
       }
     });
     
     if (!user) {
-      res.status(401).json({ 
+      res.status(404).json({ 
         success: false,
-        message: 'Email ou senha incorretos'
+        message: 'Email não cadastrado'
       });
       return;
     }
@@ -47,7 +48,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     if (!passwordMatch) {
       res.status(401).json({ 
         success: false,
-        message: 'Email ou senha incorretos'
+        message: 'Senha incorreta'
       });
       return;
     }
@@ -61,14 +62,14 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     
     res.status(200).json({
       success: true,
-      message: 'Login realizado com sucesso',
       user: {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: user.role,
         profilePicture: user.profilePicture,
-        coverPicture: user.coverPicture
+        coverPicture: user.coverPicture,
+        userType: user.userType,
+        city: user.city
       },
       token: token
     });
