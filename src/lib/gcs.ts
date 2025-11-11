@@ -34,3 +34,31 @@ export const uploadToGCS = async (file: Express.Multer.File): Promise<string> =>
 
   return publicUrl; // Salve esta URL no seu banco de dados
 };
+
+export const deleteFromGCS = async (fileUrl: string): Promise<void> => {
+  try {
+    // Extrair o nome do arquivo da URL
+    // URL format: https://storage.googleapis.com/bucket-name/filename
+    const urlParts = fileUrl.split('/');
+    const filename = urlParts[urlParts.length - 1];
+
+    if (!filename) {
+      throw new Error('Nome do arquivo inválido na URL');
+    }
+
+    const file = bucket.file(filename);
+    
+    // Verificar se o arquivo existe antes de deletar
+    const [exists] = await file.exists();
+    
+    if (exists) {
+      await file.delete();
+      console.log(`Arquivo ${filename} deletado com sucesso do GCS`);
+    } else {
+      console.log(`Arquivo ${filename} não encontrado no GCS, pulando deleção`);
+    }
+  } catch (error) {
+    console.error('Erro ao deletar arquivo do GCS:', error);
+    // Não lançar erro para não bloquear a atualização do banco de dados
+  }
+};
