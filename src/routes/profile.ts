@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import multer from 'multer';
-import { uploadToGCS } from '../lib/gcs';
+import { uploadToGCS, deleteFromGCS } from '../lib/gcs';
 import { authenticateToken } from '../lib/jwt';
 
 const router = Router();
@@ -14,7 +14,7 @@ const upload = multer({
 
 // Route to update user profile pictures (profile and cover)
 router.put(
-  '/profile/picture',
+  '/picture',
   authenticateToken,
   upload.fields([
     { name: 'profilePicture', maxCount: 1 },
@@ -80,6 +80,71 @@ router.put(
     } catch (error) {
       console.error('Erro ao atualizar o perfil:', error);
       res.status(500).json({ message: 'Ocorreu um erro no servidor ao atualizar o perfil.', error: (error as Error).message });
+    }
+  }
+);
+
+// Route to delete user profile or cover picture
+router.delete(
+  '/picture/:field',
+  authenticateToken,
+  async (req: any, res) => {
+    try {
+      const { field } = req.params;
+      const { userId } = req.user;
+
+      // 1. Validate field parameter
+      if (field !== 'profilePicture' && field !== 'coverPicture') {
+        return res.status(400).json({ 
+          error: 'Campo inválido. Use profilePicture ou coverPicture' 
+        });
+      }
+
+      // 2. Find current user
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+      });
+
+      if (!user) {
+        return res.status(404).json({ error: 'Usuário não encontrado' });
+      }
+
+      // 3. Delete file from GCS if exists
+      const currentFileUrl = user[field as keyof typeof user];
+      if (currentFileUrl && typeof currentFileUrl === 'string') {
+        await deleteFromGCS(currentFileUrl);
+      }
+
+      // 4. Update database - set field to null
+      const updatedUser = await prisma.user.update({
+        where: { id: userId },
+        data: {
+          [field]: null,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          profilePicture: true,
+          coverPicture: true,
+          userType: true,
+          city: true,
+          createdAt: true,
+        },
+      });
+
+      // 5. Return success response
+      const pictureType = field === 'profilePicture' ? 'Foto de perfil' : 'Foto de capa';
+      return res.status(200).json({
+        user: updatedUser,
+        message: `${pictureType} removida com sucesso`,
+      });
+    } catch (error) {
+      console.error('Erro ao remover foto:', error);
+      return res.status(500).json({ 
+        error: 'Erro ao remover foto',
+        details: (error as Error).message 
+      });
     }
   }
 );
