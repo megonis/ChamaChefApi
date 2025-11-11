@@ -14,7 +14,7 @@ const upload = multer({
 
 // Route to update user profile pictures (profile and cover)
 router.put(
-  '/profile/picture',
+  '/picture',
   authenticateToken,
   upload.fields([
     { name: 'profilePicture', maxCount: 1 },
