@@ -63,4 +63,57 @@ router.get('/users/:id', async (req: Request, res: Response) => {
   }
 });
 
+router.delete('/users/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const existingUser = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+
+    if (!existingUser) {
+      return res.status(404).json({
+        success: false,
+        message: 'Usuário não encontrado.',
+      });
+    }
+
+    // Ensure all user generated data goes away before removing the account
+    await prisma.$transaction(async (tx) => {
+      // Comments / likes / flames they created on other posts
+      await tx.comment.deleteMany({ where: { userId: id } });
+      await tx.like.deleteMany({ where: { userId: id } });
+      await tx.flame.deleteMany({ where: { userId: id } });
+
+      // Engagement from other users on this user's posts
+      const postsByUser = await tx.post.findMany({
+        where: { userId: id },
+        select: { id: true },
+      });
+      const postIds = postsByUser.map((p) => p.id);
+
+      if (postIds.length) {
+        await tx.comment.deleteMany({ where: { postId: { in: postIds } } });
+        await tx.like.deleteMany({ where: { postId: { in: postIds } } });
+        await tx.flame.deleteMany({ where: { postId: { in: postIds } } });
+      }
+
+      await tx.post.deleteMany({ where: { userId: id } });
+      await tx.user.delete({ where: { id } });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Conta excluída com sucesso.',
+    });
+  } catch (error) {
+    console.error('Erro ao deletar conta:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Erro interno ao deletar conta.',
+    });
+  }
+});
+
 export default router;

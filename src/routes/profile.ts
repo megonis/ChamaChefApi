@@ -3,6 +3,13 @@ import { prisma } from '../lib/prisma';
 import multer from 'multer';
 import { uploadToGCS, deleteFromGCS } from '../lib/gcs';
 import { authenticateToken } from '../lib/jwt';
+import {
+  INTEREST_TAGS,
+  ROLE_TAGS,
+  normalizeTagInput,
+  isInterestTag,
+  isRoleTag,
+} from '../constants/tagOptions';
 
 const router = Router();
 
@@ -14,7 +21,7 @@ const upload = multer({
 
 // Route to update user profile pictures (profile and cover)
 router.put(
-  '/picture',
+  '/profile/picture',
   authenticateToken,
   upload.fields([
     { name: 'profilePicture', maxCount: 1 },
@@ -86,7 +93,7 @@ router.put(
 
 // Route to delete user profile or cover picture
 router.delete(
-  '/picture/:field',
+  '/profile/picture/:field',
   authenticateToken,
   async (req: any, res) => {
     try {
@@ -148,5 +155,79 @@ router.delete(
     }
   }
 );
+
+router.post('/profile/tags', authenticateToken, async (req: any, res) => {
+  try {
+    const { userId } = req.user;
+    const { roleTag, interestTag } = req.body as { roleTag?: string; interestTag?: string };
+
+    const normalizedRole = normalizeTagInput(roleTag);
+    const normalizedInterest = normalizeTagInput(interestTag);
+    const roleValue = isRoleTag(normalizedRole) ? normalizedRole : undefined;
+    const interestValue = isInterestTag(normalizedInterest) ? normalizedInterest : undefined;
+
+    if (!normalizedRole && !normalizedInterest) {
+      return res.status(400).json({
+        message: 'Informe ao menos uma tag de role ou interest.',
+      });
+    }
+
+    if (normalizedRole && !roleValue) {
+      return res.status(400).json({
+        message: `Role inválido. Use um dos valores: ${ROLE_TAGS.join(', ')}`,
+      });
+    }
+
+    if (normalizedInterest && !interestValue) {
+      return res.status(400).json({
+        message: `Interest inválido. Use um dos valores: ${INTEREST_TAGS.join(', ')}`,
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { userType: true },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'Usuário não encontrado.' });
+    }
+
+    if (user.userType.trim().toUpperCase() !== 'CHEF') {
+      return res.status(403).json({
+        message: 'Somente perfis de Chef podem adicionar essas tags.',
+      });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(roleValue ? { role: roleValue } : {}),
+        ...(interestValue ? { interest: interestValue } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        profilePicture: true,
+        coverPicture: true,
+        userType: true,
+        role: true,
+        interest: true,
+      },
+    });
+
+    return res.status(200).json({
+      message: 'Tags atualizadas com sucesso.',
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error('Erro ao adicionar tags ao perfil:', error);
+    return res.status(500).json({
+      message: 'Erro ao adicionar tags ao perfil.',
+      error: (error as Error).message,
+    });
+  }
+});
 
 export default router;

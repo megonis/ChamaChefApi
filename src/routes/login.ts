@@ -61,18 +61,20 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     });
     
     res.status(200).json({
-      success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        profilePicture: user.profilePicture,
-        coverPicture: user.coverPicture,
-        userType: user.userType,
-        city: user.city
-      },
-      token: token
-    });
+  success: true,
+  user: {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    profilePicture: user.profilePicture,
+    coverPicture: user.coverPicture,
+    userType: user.userType,
+    city: user.city,
+    role: user.role,
+    interest: user.interest,
+  },
+  token,
+});
     
   } catch (error) {
     res.status(500).json({ 
