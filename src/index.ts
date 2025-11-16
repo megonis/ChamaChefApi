@@ -13,6 +13,9 @@ import postRoutes from './routes/post';
 import searchRoutes from './routes/search';
 import userRoutes from './routes/user';
 import profileRoutes from './routes/profile';
+import messageRoutes from './routes/message';
+import contractRoutes from './routes/contract';
+import negotiationRoutes from './routes/negotiation';
 
 const app = express();
 
@@ -28,6 +31,9 @@ app.use('/api', postRoutes);
 app.use('/api', searchRoutes);
 app.use('/api', userRoutes);
 app.use('/api', profileRoutes);
+app.use('/api', messageRoutes);
+app.use('/api', contractRoutes);
+app.use('/api', negotiationRoutes);
 
 app.get('/', (_req: Request, res: Response) => {
   res.send('🚀 API online!');

@@ -29,6 +29,69 @@ model User {
   posts             Post[]    @relation("UserPosts")
   resetCode         String?
   resetCodeExpires  DateTime?
+  sentMessages      Message[] @relation("UserSentMessages")
+  userOneConversations Conversation[] @relation("UserOneConversations")
+  userTwoConversations Conversation[] @relation("UserTwoConversations")
+  sentContracts     Contract[] @relation("UserSentContracts")
+  chefNegotiations  Negotiation[] @relation("ChefNegotiations")
+  publisherNegotiations Negotiation[] @relation("PublisherNegotiations")
+}
+model Conversation {
+  id             String   @id @default(uuid())
+  userOneId      String
+  userTwoId      String
+  negotiationId  String?
+  contextPostId  String?
+  contextRole    String?
+  contextInterest String?
+  contextPostCaption String?
+  createdAt      DateTime @default(now())
+  lastMessageAt  DateTime @updatedAt
+  userOne        User     @relation("UserOneConversations", fields: [userOneId], references: [id])
+  userTwo        User     @relation("UserTwoConversations", fields: [userTwoId], references: [id])
+  messages       Message[]
+  contracts      Contract[]
+  negotiation    Negotiation? @relation(fields: [negotiationId], references: [id])
+
+  @@unique([userOneId, userTwoId])
+}
+
+model Message {
+  id             String   @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String?
+  attachmentUrl  String?
+  createdAt      DateTime @default(now())
+  readAt         DateTime?
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  sender         User         @relation("UserSentMessages", fields: [senderId], references: [id])
+}
+
+model Contract {
+  id             String   @id @default(uuid())
+  conversationId String
+  senderId       String
+  postId         String?
+  negotiationId  String?
+  interest       String
+  role           String
+  workDate       DateTime
+  workAddress    String
+  description    String?
+  status         ContractStatus @default(PENDING)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  sender         User         @relation("UserSentContracts", fields: [senderId], references: [id])
+  post           Post?        @relation(fields: [postId], references: [id])
+  negotiation    Negotiation?  @relation(fields: [negotiationId], references: [id])
+}
+
+enum ContractStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
 }
 
 model Post {
@@ -42,6 +105,8 @@ model Post {
   flames    Flame[]
   likes     Like[]
   user      User      @relation("UserPosts", fields: [userId], references: [id])
+  contracts Contract[]
+  negotiations Negotiation[]
 }
 
 model Like {
@@ -74,4 +139,30 @@ model Flame {
   user      User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, postId])
+}
+
+model Negotiation {
+  id             String   @id @default(uuid())
+  postId         String
+  chefId         String
+  publisherId    String
+  role           String?
+  interest       String?
+  postCaption    String?
+  status         NegotiationStatus @default(PENDING)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  post           Post     @relation(fields: [postId], references: [id])
+  chef           User     @relation("ChefNegotiations", fields: [chefId], references: [id])
+  publisher      User     @relation("PublisherNegotiations", fields: [publisherId], references: [id])
+  conversations  Conversation[]
+  contracts      Contract[]
+
+  @@unique([chefId, postId])
+}
+
+enum NegotiationStatus {
+  PENDING
+  CONTRACTED
+  CANCELLED
 }
