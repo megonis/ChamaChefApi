@@ -35,6 +35,8 @@ model User {
   sentContracts     Contract[] @relation("UserSentContracts")
   chefNegotiations  Negotiation[] @relation("ChefNegotiations")
   publisherNegotiations Negotiation[] @relation("PublisherNegotiations")
+  reviewsWritten     Review[] @relation("ReviewsWritten")
+  reviewsReceived    Review[] @relation("ReviewsReceived")
 }
 model Conversation {
   id             String   @id @default(uuid())
@@ -86,6 +88,7 @@ model Contract {
   sender         User         @relation("UserSentContracts", fields: [senderId], references: [id])
   post           Post?        @relation(fields: [postId], references: [id])
   negotiation    Negotiation?  @relation(fields: [negotiationId], references: [id])
+  reviews        Review[]
 }
 
 enum ContractStatus {
@@ -157,6 +160,7 @@ model Negotiation {
   publisher      User     @relation("PublisherNegotiations", fields: [publisherId], references: [id])
   conversations  Conversation[]
   contracts      Contract[]
+  reviews        Review[]
 
   @@unique([chefId, postId])
 }
@@ -165,4 +169,22 @@ enum NegotiationStatus {
   PENDING
   CONTRACTED
   CANCELLED
+  COMPLETED
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  negotiationId String
+  contractId    String?
+  reviewerId    String
+  revieweeId    String
+  rating        Int
+  comment       String?
+  createdAt     DateTime @default(now())
+  negotiation   Negotiation @relation(fields: [negotiationId], references: [id])
+  contract      Contract?   @relation(fields: [contractId], references: [id])
+  reviewer      User        @relation("ReviewsWritten", fields: [reviewerId], references: [id])
+  reviewee      User        @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+
+  @@unique([negotiationId, reviewerId])
 }

@@ -250,6 +250,7 @@ router.patch(
           conversation: {
             select: { id: true, userOneId: true, userTwoId: true },
           },
+          negotiation: { select: { id: true, status: true } },
         },
       });
 
@@ -275,6 +276,31 @@ router.patch(
         data: { status },
         include: contractInclude,
       });
+
+      if (contract.negotiationId) {
+        if (status === 'ACCEPTED') {
+          await prisma.negotiation.update({
+            where: { id: contract.negotiationId },
+            data: { status: 'CONTRACTED' },
+          });
+        } else if (status === 'DECLINED') {
+          const otherAccepted = await prisma.contract.findFirst({
+            where: {
+              negotiationId: contract.negotiationId,
+              status: 'ACCEPTED',
+              id: { not: id },
+            },
+            select: { id: true },
+          });
+
+          if (!otherAccepted) {
+            await prisma.negotiation.update({
+              where: { id: contract.negotiationId },
+              data: { status: 'CANCELLED' },
+            });
+          }
+        }
+      }
 
       res.status(200).json({
         success: true,

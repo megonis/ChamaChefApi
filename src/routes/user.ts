@@ -63,6 +63,34 @@ router.get('/users/:id', async (req: Request, res: Response) => {
   }
 });
 
+router.get('/users/:id/reviews', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const reviews = await prisma.review.findMany({
+      where: { revieweeId: id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        rating: true,
+        comment: true,
+        createdAt: true,
+        reviewer: { select: { id: true, name: true, profilePicture: true } },
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      reviews,
+    });
+  } catch (error) {
+    console.error('Erro ao listar avaliações do usuário:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Erro ao buscar avaliações do usuário.',
+    });
+  }
+});
+
 router.delete('/users/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -82,6 +110,11 @@ router.delete('/users/:id', async (req: Request, res: Response) => {
     // Ensure all user generated data goes away before removing the account
     await prisma.$transaction(async (tx) => {
       // Comments / likes / flames they created on other posts
+      await tx.review.deleteMany({
+        where: {
+          OR: [{ reviewerId: id }, { revieweeId: id }],
+        },
+      });
       await tx.comment.deleteMany({ where: { userId: id } });
       await tx.like.deleteMany({ where: { userId: id } });
       await tx.flame.deleteMany({ where: { userId: id } });
