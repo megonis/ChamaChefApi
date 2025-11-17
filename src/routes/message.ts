@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../lib/jwt';
-import { extractInterestFromTags, extractRoleFromTags } from '../lib/tagHelpers';
+import { resolvePostContext } from '../lib/postContext';
 
 interface AuthenticatedRequest extends Request {
   user?: {
@@ -166,6 +166,13 @@ router.post(
           return;
         }
 
+        const { role, interest } = resolvePostContext(post);
+        const desiredNegotiationFields = {
+          role: role ?? null,
+          interest: interest ?? null,
+          postCaption: post.caption,
+        };
+
         negotiation =
           (await prisma.negotiation.findFirst({
             where: {
@@ -181,11 +188,21 @@ router.post(
               postId,
               chefId: post.userId === authUserId ? otherParticipant : authUserId,
               publisherId: post.userId,
-              role: extractRoleFromTags(post.tags ?? []) ?? undefined,
-              interest: extractInterestFromTags(post.tags ?? []) ?? undefined,
-              postCaption: post.caption,
+              ...desiredNegotiationFields,
             },
           }));
+
+        if (
+          negotiation &&
+          (negotiation.role !== desiredNegotiationFields.role ||
+            negotiation.interest !== desiredNegotiationFields.interest ||
+            negotiation.postCaption !== desiredNegotiationFields.postCaption)
+        ) {
+          negotiation = await prisma.negotiation.update({
+            where: { id: negotiation.id },
+            data: desiredNegotiationFields,
+          });
+        }
       }
 
       const existingConversation = await prisma.conversation.findUnique({
@@ -194,14 +211,24 @@ router.post(
       });
 
       if (existingConversation) {
-        const hydratedConversation =
-          negotiation && existingConversation.negotiationId !== negotiation.id
-            ? await prisma.conversation.update({
-                where: { id: existingConversation.id },
-                data: getConversationContextUpdate(negotiation),
-                include: conversationInclude,
-              })
-            : existingConversation;
+        let hydratedConversation = existingConversation;
+
+        if (negotiation) {
+          const contextNeedsUpdate =
+            existingConversation.negotiationId !== negotiation.id ||
+            existingConversation.contextRole !== (negotiation.role ?? null) ||
+            existingConversation.contextInterest !== (negotiation.interest ?? null) ||
+            existingConversation.contextPostCaption !== (negotiation.postCaption ?? null) ||
+            existingConversation.contextPostId !== negotiation.postId;
+
+          if (contextNeedsUpdate) {
+            hydratedConversation = await prisma.conversation.update({
+              where: { id: existingConversation.id },
+              data: getConversationContextUpdate(negotiation),
+              include: conversationInclude,
+            });
+          }
+        }
 
         res.status(200).json({
           success: true,

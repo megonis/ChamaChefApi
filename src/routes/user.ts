@@ -1,7 +1,23 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { authenticateToken } from '../lib/jwt';
+import {
+  ROLE_TAGS,
+  INTEREST_TAGS,
+  normalizeTagInput,
+  isRoleTag,
+  isInterestTag,
+} from '../constants/tagOptions';
 
 const router = Router();
+
+interface AuthenticatedRequest extends Request {
+  user?: {
+    userId: string;
+    email: string;
+    userType: string;
+  };
+}
 
 // Function to calculate age from birthDate
 const calculateAge = (birthDate: Date): number => {
@@ -27,7 +43,9 @@ router.get('/users/:id', async (req: Request, res: Response) => {
         birthDate: true,
         city: true,
         userType: true,
+        role: true,
         interest: true,
+        bio: true,
         profilePicture: true,
         coverPicture: true,
       },
@@ -45,10 +63,12 @@ router.get('/users/:id', async (req: Request, res: Response) => {
     const userProfile = {
       id: user.id,
       name: user.name,
-      bio: user.interest || '',
+      bio: user.bio ?? '',
       city: user.city,
-      age: age,
+      age,
       userType: user.userType,
+      role: user.role,
+      interest: user.interest,
       profilePicture: user.profilePicture,
       coverPicture: user.coverPicture,
     };
@@ -63,10 +83,103 @@ router.get('/users/:id', async (req: Request, res: Response) => {
   }
 });
 
+router.put(
+  '/users/:id/profile',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const authUserId = req.user?.userId;
+      const { id } = req.params;
+      const { role, interest, bio, city, name, phone } = req.body as {
+        role?: string;
+        interest?: string;
+        bio?: string;
+        city?: string;
+        name?: string;
+        phone?: string;
+      };
+
+      if (!authUserId) {
+        res.status(401).json({ success: false, message: 'Usuário não autenticado.' });
+        return;
+      }
+
+      if (authUserId !== id) {
+        res.status(403).json({ success: false, message: 'Você só pode atualizar o próprio perfil.' });
+        return;
+      }
+
+      const normalizedRole = role ? normalizeTagInput(role) : undefined;
+      const normalizedInterest = interest ? normalizeTagInput(interest) : undefined;
+
+      if (role && (!normalizedRole || !isRoleTag(normalizedRole))) {
+        res.status(400).json({
+          success: false,
+          message: `Role inválido. Use um dos valores: ${ROLE_TAGS.join(', ')}`,
+        });
+        return;
+      }
+
+      if (interest && (!normalizedInterest || !isInterestTag(normalizedInterest))) {
+        res.status(400).json({
+          success: false,
+          message: `Interest inválido. Use um dos valores: ${INTEREST_TAGS.join(', ')}`,
+        });
+        return;
+      }
+
+      const data: Record<string, any> = {};
+      if (normalizedRole) data.role = normalizedRole;
+      if (normalizedInterest) data.interest = normalizedInterest;
+      if (typeof bio === 'string') data.bio = bio;
+      if (typeof city === 'string') data.city = city;
+      if (typeof name === 'string') data.name = name;
+      if (typeof phone === 'string') data.phone = phone;
+
+      if (Object.keys(data).length === 0) {
+        res.status(400).json({
+          success: false,
+          message: 'Envie ao menos um campo para atualizar.',
+        });
+        return;
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          profilePicture: true,
+          coverPicture: true,
+          userType: true,
+          city: true,
+          role: true,
+          interest: true,
+          bio: true,
+          phone: true,
+        },
+      });
+
+      res.status(200).json({
+        success: true,
+        user: updatedUser,
+      });
+    } catch (error) {
+      console.error('Erro ao atualizar perfil do usuário:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Erro interno ao atualizar perfil.',
+      });
+    }
+  },
+);
+
 router.get('/users/:id/reviews', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const reviews = await prisma.review.findMany({
+  const reviews = await prisma.review.findMany({
       where: { revieweeId: id },
       orderBy: { createdAt: 'desc' },
       select: {
@@ -74,7 +187,15 @@ router.get('/users/:id/reviews', async (req: Request, res: Response) => {
         rating: true,
         comment: true,
         createdAt: true,
-        reviewer: { select: { id: true, name: true, profilePicture: true } },
+        reviewer: {
+          select: {
+            id: true,
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
       },
     });
 

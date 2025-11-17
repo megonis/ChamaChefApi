@@ -16,7 +16,7 @@ import {
   InterestTag,
   RoleTag,
 } from '../constants/tagOptions';
-import { extractInterestFromTags, extractRoleFromTags } from '../lib/tagHelpers';
+import { resolvePostContext, resolvePostInterest, resolvePostRole } from '../lib/postContext';
 
 
 const router = Router();
@@ -192,18 +192,18 @@ router.post('/posts', upload.single('image'), async (req, res) => {
     const composedTags = applyRoleInterestTags(
       cleanedBaseTags,
       wantsSpecialTags ? roleValue : undefined,
-      wantsSpecialTags ? interestValue : undefined
+      wantsSpecialTags ? interestValue : undefined,
     );
 
-
     const createPost = async (imageUrl: string | null) => {
-
       try {
-
         const post = await prisma.post.create({
-
-          data: { caption, imageUrl, userId, tags: composedTags },
-
+          data: {
+            caption,
+            imageUrl,
+            userId,
+            tags: composedTags,
+          },
         });
 
         return res.status(201).json(post);
@@ -292,7 +292,14 @@ router.get('/posts', async (_req, res) => {
 
       include: {
 
-        user: { select: { name: true, profilePicture: true } },
+        user: {
+          select: {
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
 
       },
 
@@ -300,7 +307,12 @@ router.get('/posts', async (_req, res) => {
 
 
 
-    res.status(200).json(posts);
+    const normalizedPosts = posts.map((post) => {
+      const { role, interest } = resolvePostContext(post);
+      return { ...post, role, interest };
+    });
+
+    res.status(200).json(normalizedPosts);
 
   } catch (err) {
 
@@ -310,6 +322,59 @@ router.get('/posts', async (_req, res) => {
 
   }
 
+});
+
+router.get('/posts/:postId', async (req, res) => {
+  try {
+    const { postId } = req.params;
+
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      select: {
+        id: true,
+        caption: true,
+        imageUrl: true,
+        createdAt: true,
+        tags: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
+      },
+    });
+
+    if (!post) {
+      res.status(404).json({ success: false, message: 'Publicação não encontrada.' });
+      return;
+    }
+
+    const postRole = resolvePostRole(post) ?? post.user.role ?? null;
+    const postInterest = resolvePostInterest(post) ?? post.user.interest ?? null;
+
+    res.status(200).json({
+      success: true,
+      post: {
+        id: post.id,
+        caption: post.caption,
+        imageUrl: post.imageUrl,
+        createdAt: post.createdAt,
+        role: postRole,
+        interest: postInterest,
+        user: post.user,
+      },
+    });
+  } catch (error) {
+    console.error('Erro ao buscar publicação:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Erro interno ao buscar publicação.',
+    });
+  }
 });
 
 
@@ -429,18 +494,46 @@ router.post('/posts/:postId/tags', async (req, res) => {
 
 
     const updatedPost = await prisma.post.update({
-
       where: { id: postId },
-
-      data: { tags: nextTags },
-
-      include: {
-
-        user: { select: { name: true, profilePicture: true } },
-
+      data: {
+        tags: nextTags,
       },
-
+      include: {
+        user: {
+          select: {
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
+      },
     });
+
+    const negotiationsToUpdate = await prisma.negotiation.findMany({
+      where: { postId },
+      select: { id: true },
+    });
+
+    if (negotiationsToUpdate.length > 0) {
+      const negotiationIds = negotiationsToUpdate.map((negotiation) => negotiation.id);
+
+      await prisma.negotiation.updateMany({
+        where: { id: { in: negotiationIds } },
+        data: {
+          role: roleValue ?? null,
+          interest: interestValue ?? null,
+        },
+      });
+
+      await prisma.conversation.updateMany({
+        where: { negotiationId: { in: negotiationIds } },
+        data: {
+          contextRole: roleValue ?? null,
+          contextInterest: interestValue ?? null,
+        },
+      });
+    }
 
 
 
@@ -656,9 +749,8 @@ router.post('/posts/:postId/flame', async (req, res) => {
 
       await prisma.flame.create({ data: { userId, postId } });
 
-      const roleTag = extractRoleFromTags(post.tags ?? []);
-
-      const interestTag = extractInterestFromTags(post.tags ?? []);
+      const roleTag = resolvePostRole(post);
+      const interestTag = resolvePostInterest(post);
 
       await prisma.negotiation.upsert({
         where: { chefId_postId: { chefId: userId, postId } },
@@ -720,7 +812,14 @@ router.get('/posts/:postId/comments', async (req, res) => {
 
       include: {
 
-        user: { select: { name: true, profilePicture: true } },
+        user: {
+          select: {
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
 
       },
 
@@ -730,25 +829,17 @@ router.get('/posts/:postId/comments', async (req, res) => {
 
     // front espera { user: { name }, content }
 
-    const normalized = comments.map(c => ({
-
+    const normalized = comments.map((c) => ({
       id: c.id,
-
       content: c.content,
-
       createdAt: c.createdAt,
-
       user: {
-
-        name: c.user?.name ?? 'UsuÃ¡rio',
-
+        name: c.user?.name ?? 'Usuário',
         profilePicture: c.user?.profilePicture ?? null,
-
+        role: c.user?.role ?? null,
+        interest: c.user?.interest ?? null,
       },
-
     }));
-
-
 
     res.json(normalized);
 
@@ -788,7 +879,16 @@ router.post('/posts/:postId/comments', async (req, res) => {
 
       data: { postId, userId, content: content.trim() },
 
-      include: { user: { select: { name: true, profilePicture: true } } },
+      include: {
+        user: {
+          select: {
+            name: true,
+            profilePicture: true,
+            role: true,
+            interest: true,
+          },
+        },
+      },
 
     });
 
@@ -812,9 +912,13 @@ router.post('/posts/:postId/comments', async (req, res) => {
 
         user: {
 
-          name: comment.user?.name ?? 'UsuÃ¡rio',
+          name: comment.user?.name ?? 'Usuário',
 
           profilePicture: comment.user?.profilePicture ?? null,
+
+          role: comment.user?.role ?? null,
+
+          interest: comment.user?.interest ?? null,
 
         },
 

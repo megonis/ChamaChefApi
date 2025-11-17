@@ -14,6 +14,7 @@ model User {
   phone             String
   birthDate         DateTime
   city              String
+  bio               String?
   password          String
   userType          String
   role              String

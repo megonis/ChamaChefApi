@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../lib/jwt';
+import { resolvePostContext } from '../lib/postContext';
 
 interface AuthenticatedRequest extends Request {
   user?: {
@@ -16,6 +17,8 @@ const participantSelect = {
   id: true,
   name: true,
   profilePicture: true,
+  role: true,
+  interest: true,
 };
 
 const deriveStatus = (
@@ -58,7 +61,7 @@ router.get('/negotiations', async (req: AuthenticatedRequest, res: Response) => 
         OR: [{ chefId: authUserId }, { publisherId: authUserId }],
       },
       include: {
-        post: { select: { id: true, caption: true } },
+        post: { select: { id: true, caption: true, tags: true } },
         chef: { select: participantSelect },
         publisher: { select: participantSelect },
         contracts: {
@@ -85,6 +88,7 @@ router.get('/negotiations', async (req: AuthenticatedRequest, res: Response) => 
       const latestContract = negotiation.contracts[0] ?? null;
       const conversationId = negotiation.conversations[0]?.id ?? null;
       const postCaption = negotiation.postCaption ?? negotiation.post?.caption ?? null;
+      const postContext = resolvePostContext(negotiation.post);
       const reviewedByChef = negotiation.reviews.some(
         (review) => review.reviewerId === negotiation.chefId,
       );
@@ -98,14 +102,31 @@ router.get('/negotiations', async (req: AuthenticatedRequest, res: Response) => 
         hasBothReviews,
       );
 
+      const resolvedRole = negotiation.role ?? postContext.role ?? null;
+      const resolvedInterest = negotiation.interest ?? postContext.interest ?? null;
+      const chef = negotiation.chef
+        ? {
+            ...negotiation.chef,
+            role: resolvedRole ?? negotiation.chef.role,
+            interest: resolvedInterest ?? negotiation.chef.interest,
+          }
+        : null;
+      const publisher = negotiation.publisher
+        ? {
+            ...negotiation.publisher,
+            role: resolvedRole ?? negotiation.publisher.role,
+            interest: resolvedInterest ?? negotiation.publisher.interest,
+          }
+        : null;
+
       return {
         id: negotiation.id,
         postId: negotiation.postId,
         postCaption,
-        role: negotiation.role,
-        interest: negotiation.interest,
-        chef: negotiation.chef,
-        publisher: negotiation.publisher,
+        role: resolvedRole,
+        interest: resolvedInterest,
+        chef,
+        publisher,
         status,
         createdAt: negotiation.createdAt,
         updatedAt: negotiation.updatedAt,

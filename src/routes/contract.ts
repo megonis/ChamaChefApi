@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../lib/jwt';
+import { resolvePostContext } from '../lib/postContext';
 
 interface AuthenticatedRequest extends Request {
   user?: {
@@ -29,6 +30,41 @@ const contractInclude: Prisma.ContractInclude = {
       publisher: { select: userSelect },
     },
   },
+};
+
+const formatNegotiationForContract = (negotiation: any) => {
+  if (!negotiation) return negotiation;
+  const postContext = resolvePostContext(negotiation.post);
+  const role = negotiation.role ?? postContext.role ?? null;
+  const interest = negotiation.interest ?? postContext.interest ?? null;
+
+  return {
+    ...negotiation,
+    role,
+    interest,
+    chef: negotiation.chef
+      ? {
+          ...negotiation.chef,
+          role: role ?? negotiation.chef.role,
+          interest: interest ?? negotiation.chef.interest,
+        }
+      : null,
+    publisher: negotiation.publisher
+      ? {
+          ...negotiation.publisher,
+          role: role ?? negotiation.publisher.role,
+          interest: interest ?? negotiation.publisher.interest,
+        }
+      : null,
+  };
+};
+
+const formatContractResponse = (contract: any) => {
+  if (!contract) return contract;
+  return {
+    ...contract,
+    negotiation: formatNegotiationForContract(contract.negotiation),
+  };
 };
 
 const ensureUserInConversation = async (conversationId: string, userId: string) => {
@@ -161,9 +197,11 @@ router.post(
         include: contractInclude,
       });
 
+      const formattedContract = formatContractResponse(contract);
+
       res.status(201).json({
         success: true,
-        contract,
+        contract: formattedContract,
       });
     } catch (error) {
       console.error('Erro ao criar contrato:', error);
@@ -210,9 +248,11 @@ router.get(
         include: contractInclude,
       });
 
+      const formattedContracts = contracts.map(formatContractResponse);
+
       res.status(200).json({
         success: true,
-        contracts,
+        contracts: formattedContracts,
       });
     } catch (error) {
       console.error('Erro ao listar contratos:', error);
@@ -276,6 +316,7 @@ router.patch(
         data: { status },
         include: contractInclude,
       });
+      const formattedContract = formatContractResponse(updatedContract);
 
       if (contract.negotiationId) {
         if (status === 'ACCEPTED') {
@@ -304,7 +345,7 @@ router.patch(
 
       res.status(200).json({
         success: true,
-        contract: updatedContract,
+        contract: formattedContract,
       });
     } catch (error) {
       console.error('Erro ao atualizar contrato:', error);
