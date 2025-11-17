@@ -108,15 +108,12 @@ router.post(
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const authUserId = req.user?.userId;
-      const { conversationId, interest, role, workDate, workAddress, description } =
-        req.body as {
-          conversationId?: string;
-          interest?: string;
-          role?: string;
-          workDate?: string;
-          workAddress?: string;
-          description?: string;
-        };
+      const { conversationId, workDate, workAddress, description } = req.body as {
+        conversationId?: string;
+        workDate?: string;
+        workAddress?: string;
+        description?: string;
+      };
 
       if (!authUserId) {
         res.status(401).json({ success: false, message: 'Usuário não autenticado.' });
@@ -159,41 +156,18 @@ router.post(
       }
 
       const negotiationContext = conversation.negotiation ?? null;
-      const resolvedInterest =
-        interest ?? negotiationContext?.interest ?? conversation.contextInterest ?? undefined;
-      const resolvedRole =
-        role ?? negotiationContext?.role ?? conversation.contextRole ?? undefined;
-      const derivedPostId = negotiationContext?.postId ?? conversation.contextPostId ?? undefined;
-
-      if (!resolvedInterest || !resolvedRole) {
-        res.status(400).json({
-          success: false,
-          message:
-            'Não foi possível determinar interest e role para este contrato. Informe-os no corpo ou vincule a conversa a uma publicação.',
-        });
-        return;
-      }
-
-      if (!derivedPostId) {
-        res.status(400).json({
-          success: false,
-          message: 'A conversa não está vinculada a nenhuma publicação.',
-        });
-        return;
-      }
 
       const contract = await prisma.contract.create({
         data: {
           conversationId,
           senderId: authUserId,
-          postId: derivedPostId,
-          negotiationId: negotiationContext?.id,
-          interest: resolvedInterest,
-          role: resolvedRole,
+          negotiationId: negotiationContext?.id ?? null,
+          interest: null,
+          role: null,
           workDate: parsedWorkDate,
           workAddress,
-          description,
-        },
+          description: description ?? null,
+        } as Prisma.ContractUncheckedCreateInput,
         include: contractInclude,
       });
 

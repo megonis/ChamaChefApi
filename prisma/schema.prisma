@@ -77,8 +77,8 @@ model Contract {
   senderId       String
   postId         String?
   negotiationId  String?
-  interest       String
-  role           String
+  interest       String?
+  role           String?
   workDate       DateTime
   workAddress    String
   description    String?
