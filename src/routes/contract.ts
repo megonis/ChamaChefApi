@@ -59,10 +59,24 @@ const formatNegotiationForContract = (negotiation: any) => {
   };
 };
 
+const deriveContractStatusLabel = (
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED',
+): string => {
+  if (status === 'ACCEPTED') {
+    return 'EM_ANDAMENTO';
+  }
+  if (status === 'DECLINED') {
+    return 'NEGOCIACAO_RECUSADA';
+  }
+  return 'AGUARDANDO_RESPOSTA';
+};
+
 const formatContractResponse = (contract: any) => {
   if (!contract) return contract;
   return {
     ...contract,
+    negotiationId: contract.negotiationId ?? contract.negotiation?.id ?? null,
+    statusLabel: deriveContractStatusLabel(contract.status),
     negotiation: formatNegotiationForContract(contract.negotiation),
   };
 };
@@ -99,6 +113,101 @@ const ensureUserInConversation = async (conversationId: string, userId: string) 
     conversation.userOneId === userId || conversation.userTwoId === userId;
 
   return { conversation, belongs };
+};
+
+const mapNegotiationToConversationContext = (negotiation: any) => ({
+  negotiationId: negotiation.id,
+  contextPostId: negotiation.postId,
+  contextRole: negotiation.role ?? null,
+  contextInterest: negotiation.interest ?? null,
+  contextPostCaption: negotiation.postCaption ?? null,
+});
+
+const resolveNegotiationForConversation = async (conversation: any) => {
+  if (conversation.negotiation) {
+    return conversation.negotiation;
+  }
+
+  const participantIds = [conversation.userOneId, conversation.userTwoId];
+  const participants = await prisma.user.findMany({
+    where: { id: { in: participantIds } },
+    select: { id: true, userType: true },
+  });
+
+  let post: { id: string; userId: string; caption: string | null; tags: string[] } | null =
+    null;
+  let chefId: string | null = null;
+  let publisherId: string | null = null;
+
+  if (conversation.contextPostId) {
+    post = await prisma.post.findUnique({
+      where: { id: conversation.contextPostId },
+      select: { id: true, userId: true, caption: true, tags: true },
+    });
+    if (post && participantIds.includes(post.userId)) {
+      publisherId = post.userId;
+      chefId = participantIds.find((id) => id !== publisherId) ?? null;
+    }
+  }
+
+  if (!chefId || !publisherId) {
+    const chefParticipant = participants.find(
+      (participant) => participant.userType === 'chef',
+    );
+    const publisherParticipant = participants.find(
+      (participant) => participant.id !== chefParticipant?.id,
+    );
+
+    chefId = chefParticipant?.id ?? null;
+    publisherId = publisherParticipant?.id ?? null;
+  }
+
+  if (!chefId || !publisherId) {
+    return null;
+  }
+
+  const findNegotiation = async (postId?: string | null) => {
+    return prisma.negotiation.findFirst({
+      where: {
+        chefId,
+        publisherId,
+        ...(postId ? { postId } : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  };
+
+  let negotiation = null;
+  if (conversation.contextPostId) {
+    negotiation = await findNegotiation(conversation.contextPostId);
+  }
+
+  if (!negotiation) {
+    negotiation = await findNegotiation();
+  }
+
+  if (!negotiation && post) {
+    const postContext = resolvePostContext(post);
+    negotiation = await prisma.negotiation.create({
+      data: {
+        postId: post.id,
+        chefId,
+        publisherId,
+        role: postContext.role ?? null,
+        interest: postContext.interest ?? null,
+        postCaption: post.caption ?? null,
+      },
+    });
+  }
+
+  if (negotiation) {
+    await prisma.conversation.update({
+      where: { id: conversation.id },
+      data: mapNegotiationToConversationContext(negotiation),
+    });
+  }
+
+  return negotiation;
 };
 
 router.use(authenticateToken);
@@ -156,12 +265,14 @@ router.post(
       }
 
       const negotiationContext = conversation.negotiation ?? null;
+      const ensuredNegotiation =
+        negotiationContext ?? (await resolveNegotiationForConversation(conversation));
 
       const contract = await prisma.contract.create({
         data: {
           conversationId,
           senderId: authUserId,
-          negotiationId: negotiationContext?.id ?? null,
+          negotiationId: ensuredNegotiation?.id ?? null,
           interest: null,
           role: null,
           workDate: parsedWorkDate,
@@ -262,9 +373,27 @@ router.patch(
         where: { id },
         include: {
           conversation: {
-            select: { id: true, userOneId: true, userTwoId: true },
+            select: {
+              id: true,
+              userOneId: true,
+              userTwoId: true,
+              negotiationId: true,
+              contextPostId: true,
+              contextRole: true,
+              contextInterest: true,
+              contextPostCaption: true,
+              negotiation: {
+                select: {
+                  id: true,
+                  postId: true,
+                  role: true,
+                  interest: true,
+                  postCaption: true,
+                },
+              },
+            },
           },
-          negotiation: { select: { id: true, status: true } },
+          negotiation: { select: { id: true, status: true, postId: true } },
         },
       });
 
@@ -285,23 +414,41 @@ router.patch(
         return;
       }
 
+      let ensuredNegotiation =
+        contract.negotiation ??
+        contract.conversation.negotiation ??
+        null;
+
+      if (!ensuredNegotiation) {
+        ensuredNegotiation = await resolveNegotiationForConversation(contract.conversation);
+      }
+
       const updatedContract = await prisma.contract.update({
         where: { id },
-        data: { status },
+        data: {
+          status,
+          ...(ensuredNegotiation ? { negotiationId: ensuredNegotiation.id } : {}),
+        },
         include: contractInclude,
       });
       const formattedContract = formatContractResponse(updatedContract);
 
-      if (contract.negotiationId) {
+      const negotiationId =
+        updatedContract.negotiationId ??
+        ensuredNegotiation?.id ??
+        contract.negotiationId ??
+        null;
+
+      if (negotiationId) {
         if (status === 'ACCEPTED') {
           await prisma.negotiation.update({
-            where: { id: contract.negotiationId },
+            where: { id: negotiationId },
             data: { status: 'CONTRACTED' },
           });
         } else if (status === 'DECLINED') {
           const otherAccepted = await prisma.contract.findFirst({
             where: {
-              negotiationId: contract.negotiationId,
+              negotiationId,
               status: 'ACCEPTED',
               id: { not: id },
             },
@@ -310,7 +457,7 @@ router.patch(
 
           if (!otherAccepted) {
             await prisma.negotiation.update({
-              where: { id: contract.negotiationId },
+              where: { id: negotiationId },
               data: { status: 'CANCELLED' },
             });
           }

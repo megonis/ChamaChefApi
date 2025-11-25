@@ -65,7 +65,7 @@ router.get('/negotiations', async (req: AuthenticatedRequest, res: Response) => 
         chef: { select: participantSelect },
         publisher: { select: participantSelect },
         contracts: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: { updatedAt: 'desc' },
           take: 1,
           select: {
             id: true,
