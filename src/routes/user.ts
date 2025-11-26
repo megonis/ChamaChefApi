@@ -67,8 +67,8 @@ router.get('/users/:id', async (req: Request, res: Response) => {
       city: user.city,
       age,
       userType: user.userType,
-      role: user.role,
-      interest: user.interest,
+      role: user.role ? user.role.toUpperCase() : null,
+      interest: user.interest ? user.interest.toUpperCase() : null,
       profilePicture: user.profilePicture,
       coverPicture: user.coverPicture,
     };

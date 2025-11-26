@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import multer from 'multer';
 import { uploadToGCS, deleteFromGCS } from '../lib/gcs';
@@ -6,12 +6,33 @@ import { authenticateToken } from '../lib/jwt';
 import {
   INTEREST_TAGS,
   ROLE_TAGS,
-  normalizeTagInput,
   isInterestTag,
   isRoleTag,
 } from '../constants/tagOptions';
 
 const router = Router();
+
+type TagPayloadValue = string | null | undefined;
+
+const normalizePayloadTag = (value: TagPayloadValue) => {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string') return undefined;
+
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed.toUpperCase();
+};
+
+const normalizeTagOutput = (value?: string | null) => {
+  if (!value) return null;
+  return value.toUpperCase();
+};
+
+const sendError = (
+  res: Response,
+  status: number,
+  payload: { message: string; code?: string },
+) => res.status(status).json(payload);
 
 // Configure Multer for file uploads in memory
 const upload = multer({
@@ -156,75 +177,134 @@ router.delete(
   }
 );
 
+const updateProfileTags = async (
+  userId: string,
+  payload: { role?: TagPayloadValue; interest?: TagPayloadValue },
+  res: Response,
+) => {
+  const { role, interest } = payload;
+
+  const hasRole = Object.prototype.hasOwnProperty.call(payload, 'role');
+  const hasInterest = Object.prototype.hasOwnProperty.call(payload, 'interest');
+
+  if (!hasRole && !hasInterest) {
+    return sendError(res, 400, {
+      message: 'Envie role e/ou interest para atualizar ou limpar.',
+      code: 'NO_TAGS_PROVIDED',
+    });
+  }
+
+  const normalizedRole = normalizePayloadTag(role);
+  const normalizedInterest = normalizePayloadTag(interest);
+
+  if (hasRole) {
+    if (role !== undefined && role !== null && typeof role !== 'string') {
+      return sendError(res, 400, {
+        message: 'Campo role deve ser uma string ou null.',
+        code: 'INVALID_ROLE',
+      });
+    }
+
+    if (normalizedRole && !isRoleTag(normalizedRole)) {
+      return sendError(res, 400, {
+        message: `Role invalido. Use um dos valores: ${ROLE_TAGS.join(', ')}`,
+        code: 'INVALID_ROLE',
+      });
+    }
+  }
+
+  if (hasInterest) {
+    if (interest !== undefined && interest !== null && typeof interest !== 'string') {
+      return sendError(res, 400, {
+        message: 'Campo interest deve ser uma string ou null.',
+        code: 'INVALID_INTEREST',
+      });
+    }
+
+    if (normalizedInterest && !isInterestTag(normalizedInterest)) {
+      return sendError(res, 400, {
+        message: `Interest invalido. Use um dos valores: ${INTEREST_TAGS.join(', ')}`,
+        code: 'INVALID_INTEREST',
+      });
+    }
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { userType: true },
+  });
+
+  if (!user) {
+    return sendError(res, 404, { message: 'Usuario nao encontrado.', code: 'USER_NOT_FOUND' });
+  }
+
+  if (user.userType.trim().toUpperCase() !== 'CHEF') {
+    return sendError(res, 403, {
+      message: 'Somente perfis de Chef podem atualizar role e interest.',
+      code: 'CHEF_ONLY',
+    });
+  }
+
+  const updateData: Record<string, string | null> = {};
+  if (hasRole) {
+    updateData.role = normalizedRole ?? null;
+  }
+  if (hasInterest) {
+    updateData.interest = normalizedInterest ?? null;
+  }
+
+  const updatedUser = await prisma.user.update({
+    where: { id: userId },
+    // updateData usa null para limpar; Prisma aceita quando colunas permitem nulo
+    data: updateData as any,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      profilePicture: true,
+      coverPicture: true,
+      userType: true,
+      city: true,
+      role: true,
+      interest: true,
+    },
+  });
+
+  return res.status(200).json({
+    message: 'Tags atualizadas com sucesso.',
+    user: {
+      ...updatedUser,
+      role: normalizeTagOutput(updatedUser.role),
+      interest: normalizeTagOutput(updatedUser.interest),
+    },
+  });
+};
+
 router.post('/profile/tags', authenticateToken, async (req: any, res) => {
   try {
     const { userId } = req.user;
-    const { roleTag, interestTag } = req.body as { roleTag?: string; interestTag?: string };
-
-    const normalizedRole = normalizeTagInput(roleTag);
-    const normalizedInterest = normalizeTagInput(interestTag);
-    const roleValue = isRoleTag(normalizedRole) ? normalizedRole : undefined;
-    const interestValue = isInterestTag(normalizedInterest) ? normalizedInterest : undefined;
-
-    if (!normalizedRole && !normalizedInterest) {
-      return res.status(400).json({
-        message: 'Informe ao menos uma tag de role ou interest.',
-      });
-    }
-
-    if (normalizedRole && !roleValue) {
-      return res.status(400).json({
-        message: `Role inválido. Use um dos valores: ${ROLE_TAGS.join(', ')}`,
-      });
-    }
-
-    if (normalizedInterest && !interestValue) {
-      return res.status(400).json({
-        message: `Interest inválido. Use um dos valores: ${INTEREST_TAGS.join(', ')}`,
-      });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { userType: true },
-    });
-
-    if (!user) {
-      return res.status(404).json({ message: 'Usuário não encontrado.' });
-    }
-
-    if (user.userType.trim().toUpperCase() !== 'CHEF') {
-      return res.status(403).json({
-        message: 'Somente perfis de Chef podem adicionar essas tags.',
-      });
-    }
-
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(roleValue ? { role: roleValue } : {}),
-        ...(interestValue ? { interest: interestValue } : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        profilePicture: true,
-        coverPicture: true,
-        userType: true,
-        role: true,
-        interest: true,
-      },
-    });
-
-    return res.status(200).json({
-      message: 'Tags atualizadas com sucesso.',
-      user: updatedUser,
-    });
+    return await updateProfileTags(
+      userId,
+      req.body as { role?: TagPayloadValue; interest?: TagPayloadValue },
+      res,
+    );
   } catch (error) {
     console.error('Erro ao adicionar tags ao perfil:', error);
     return res.status(500).json({
       message: 'Erro ao adicionar tags ao perfil.',
+      error: (error as Error).message,
+    });
+  }
+});
+
+router.delete('/profile/tags', authenticateToken, async (req: any, res) => {
+  try {
+    const { userId } = req.user;
+    return await updateProfileTags(userId, { role: null, interest: null }, res);
+  } catch (error) {
+    console.error('Erro ao limpar tags do perfil:', error);
+    return res.status(500).json({
+      message: 'Erro ao limpar tags do perfil.',
       error: (error as Error).message,
     });
   }

@@ -17,8 +17,8 @@ model User {
   bio               String?
   password          String
   userType          String
-  role              String
-  interest          String
+  role              String?
+  interest          String?
   isFirstJob        Boolean   @default(false)
   establishmentName String?
   profilePicture    String?
