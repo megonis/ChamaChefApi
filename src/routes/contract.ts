@@ -123,6 +123,11 @@ const mapNegotiationToConversationContext = (negotiation: any) => ({
   contextPostCaption: negotiation.postCaption ?? null,
 });
 
+const normalizeUserType = (value?: string | null) => {
+  if (!value) return null;
+  return value.toString().trim().toLowerCase();
+};
+
 const resolveNegotiationForConversation = async (conversation: any) => {
   if (conversation.negotiation) {
     return conversation.negotiation;
@@ -151,26 +156,43 @@ const resolveNegotiationForConversation = async (conversation: any) => {
   }
 
   if (!chefId || !publisherId) {
-    const chefParticipant = participants.find(
-      (participant) => participant.userType === 'chef',
-    );
-    const publisherParticipant = participants.find(
-      (participant) => participant.id !== chefParticipant?.id,
-    );
+    const chefParticipant = participants.find((participant) => {
+      const normalized = normalizeUserType(participant.userType);
+      return normalized === 'chef';
+    });
+    const publisherParticipant = participants.find((participant) => {
+      const normalized = normalizeUserType(participant.userType);
+      return normalized === 'contratante' || normalized === 'estabelecimento';
+    });
 
-    chefId = chefParticipant?.id ?? null;
-    publisherId = publisherParticipant?.id ?? null;
+    chefId = chefId ?? chefParticipant?.id ?? null;
+    publisherId = publisherId ?? publisherParticipant?.id ?? null;
+  }
+
+  if ((!chefId || !publisherId) && participantIds.length === 2) {
+    chefId = chefId ?? participantIds[0];
+    publisherId = publisherId ?? participantIds[1];
   }
 
   if (!chefId || !publisherId) {
     return null;
   }
 
+  const ensuredChefId = chefId as string;
+  const ensuredPublisherId = publisherId as string;
+
   const findNegotiation = async (postId?: string | null) => {
     return prisma.negotiation.findFirst({
       where: {
-        chefId,
-        publisherId,
+        OR: [
+          ...(ensuredChefId && ensuredPublisherId
+            ? [
+                { chefId: ensuredChefId, publisherId: ensuredPublisherId },
+                { chefId: ensuredPublisherId, publisherId: ensuredChefId },
+              ]
+            : []),
+        { chefId: { in: participantIds }, publisherId: { in: participantIds } },
+        ],
         ...(postId ? { postId } : {}),
       },
       orderBy: { updatedAt: 'desc' },
@@ -191,8 +213,8 @@ const resolveNegotiationForConversation = async (conversation: any) => {
     negotiation = await prisma.negotiation.create({
       data: {
         postId: post.id,
-        chefId,
-        publisherId,
+        chefId: ensuredChefId,
+        publisherId: ensuredPublisherId,
         role: postContext.role ?? null,
         interest: postContext.interest ?? null,
         postCaption: post.caption ?? null,
