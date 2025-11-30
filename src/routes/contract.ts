@@ -16,6 +16,7 @@ const router = Router();
 const userSelect = {
   id: true,
   name: true,
+  establishmentName: true,
   profilePicture: true,
   userType: true,
   city: true,

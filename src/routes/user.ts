@@ -196,15 +196,17 @@ router.get('/users/:id/reviews', async (req: Request, res: Response) => {
         comment: true,
         createdAt: true,
         reviewer: {
-          select: {
-            id: true,
-            name: true,
-            profilePicture: true,
-            role: true,
-            interest: true,
-          },
-        },
+      select: {
+        id: true,
+        name: true,
+        establishmentName: true,
+        profilePicture: true,
+        userType: true,
+        role: true,
+        interest: true,
       },
+    },
+  },
     });
 
     res.status(200).json({
