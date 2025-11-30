@@ -16,6 +16,7 @@ const router = Router();
 const participantSelect = {
   id: true,
   name: true,
+  establishmentName: true,
   profilePicture: true,
   role: true,
   interest: true,

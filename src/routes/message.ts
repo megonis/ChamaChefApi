@@ -17,6 +17,7 @@ const router = Router();
 const userSelect = {
   id: true,
   name: true,
+  establishmentName: true,
   profilePicture: true,
   userType: true,
   city: true,
@@ -46,6 +47,7 @@ const formatConversation = (conversation: any) => ({
   participants: [conversation.userOne, conversation.userTwo].map((user: any) => ({
     id: user.id,
     name: user.name,
+    establishmentName: user.establishmentName,
     city: user.city,
     profilePicture: user.profilePicture,
     userType: user.userType,
