@@ -253,31 +253,64 @@ const updateProfileTags = async (
     updateData.interest = normalizedInterest ?? null;
   }
 
-  const updatedUser = await prisma.user.update({
-    where: { id: userId },
-    // updateData usa null para limpar; Prisma aceita quando colunas permitem nulo
-    data: updateData as any,
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      profilePicture: true,
-      coverPicture: true,
-      userType: true,
-      city: true,
-      role: true,
-      interest: true,
-    },
-  });
+  const tryUpdate = async (data: Record<string, string | null>) =>
+    prisma.user.update({
+      where: { id: userId },
+      data,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        profilePicture: true,
+        coverPicture: true,
+        userType: true,
+        city: true,
+        role: true,
+        interest: true,
+      },
+    });
 
-  return res.status(200).json({
-    message: 'Tags atualizadas com sucesso.',
-    user: {
-      ...updatedUser,
-      role: normalizeTagOutput(updatedUser.role),
-      interest: normalizeTagOutput(updatedUser.interest),
-    },
-  });
+  try {
+    const updatedUser = await tryUpdate(updateData as any);
+    return res.status(200).json({
+      message: 'Tags atualizadas com sucesso.',
+      user: {
+        ...updatedUser,
+        role: normalizeTagOutput(updatedUser.role),
+        interest: normalizeTagOutput(updatedUser.interest),
+      },
+    });
+  } catch (error: any) {
+    const isNullConstraint =
+      (typeof error?.code === 'string' && error.code === 'P2011') ||
+      (typeof error?.message === 'string' && error.message.toLowerCase().includes('null constraint'));
+    const isClearingAttempt =
+      (hasRole && updateData.role === null) || (hasInterest && updateData.interest === null);
+
+    // Mesmo que o código/ mensagem não case, se for tentativa de limpar, tenta fallback com string vazia.
+    if (isClearingAttempt) {
+      try {
+        const fallbackData: Record<string, string> = {};
+        if (hasRole && updateData.role === null) fallbackData.role = '';
+        if (hasInterest && updateData.interest === null) fallbackData.interest = '';
+
+        const updatedUser = await tryUpdate(fallbackData);
+        return res.status(200).json({
+          message: 'Tags atualizadas com sucesso.',
+          user: {
+            ...updatedUser,
+            role: normalizeTagOutput(updatedUser.role),
+            interest: normalizeTagOutput(updatedUser.interest),
+          },
+        });
+      } catch (fallbackError) {
+        // Se o fallback falhar, propaga o erro original mais contexto
+        console.error('Erro ao aplicar fallback de limpeza de tags:', fallbackError);
+      }
+    }
+
+    throw error;
+  }
 };
 
 router.post('/profile/tags', authenticateToken, async (req: any, res) => {
