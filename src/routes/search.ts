@@ -1,33 +1,33 @@
-import { Router, Request, Response } from 'express'; // importa utilidades do Express para criar rotas tipadas
-import { prisma } from '../lib/prisma'; // cliente Prisma que fala com o PostgreSQL
+import { Router, Request, Response } from 'express';
+import { prisma } from '../lib/prisma';
 
-const router = Router(); // instancia um roteador isolado para este módulo
+const router = Router();
 
-router.get('/users/search', async (req: Request, res: Response) => { // registra a rota GET /api/users/search
+router.get('/users/search', async (req: Request, res: Response) => {
   try {
-    const query = (req.query.q as string)?.trim() ?? ''; // termo obrigatório, removendo espaços extras
-    const userType = (req.query.userType as string)?.trim(); // filtro opcional de tipo de usuário
-    const limitParam = Number(req.query.limit ?? 20); // converte limit enviado pelo cliente (default 20)
-    const limit = Number.isNaN(limitParam) // garante que limit seja número válido e controlado
-      ? 20
-      : Math.min(Math.max(limitParam, 1), 50);
+    const query = (req.query.q as string)?.trim() ?? '';
+    const userType = (req.query.userType as string)?.trim();
+    const limitParam = Number(req.query.limit ?? 20);
+    const limit = Number.isNaN(limitParam) ? 20 : Math.min(Math.max(limitParam, 1), 50);
 
-    if (!query) { // impede buscas vazias que retornariam "tudo"
-      return res
-        .status(400)
-        .json({ error: 'Informe o parametro q com o termo buscado.' });
+    if (!query) {
+      return res.status(400).json({ error: 'Informe o parametro q com o termo buscado.' });
     }
 
-    const users = await prisma.user.findMany({ // consulta os usuários no banco
+    const users = await prisma.user.findMany({
       where: {
-        name: { contains: query, mode: 'insensitive' }, // busca parcial sem diferenciar maiúsculas/minúsculas
-        ...(userType ? { userType } : {}), // aplica filtro por userType apenas se fornecido
+        OR: [
+          { name: { contains: query, mode: 'insensitive' } },
+          { establishmentName: { contains: query, mode: 'insensitive' } },
+        ],
+        ...(userType ? { userType } : {}),
       },
-      orderBy: { name: 'asc' }, // resultados ordenados alfabeticamente
-      take: limit, // limita quantidade para proteger recursos
-      select: { // expõe apenas campos necessários ao front
+      orderBy: { name: 'asc' },
+      take: limit,
+      select: {
         id: true,
         name: true,
+        establishmentName: true,
         city: true,
         profilePicture: true,
         userType: true,
@@ -35,11 +35,11 @@ router.get('/users/search', async (req: Request, res: Response) => { // registra
       },
     });
 
-    return res.status(200).json({ results: users, count: users.length }); // responde com lista e contagem
+    return res.status(200).json({ results: users, count: users.length });
   } catch (error) {
-    console.error('Erro ao buscar usuarios:', error); // loga erro para observabilidade
-    return res.status(500).json({ error: 'Erro ao buscar usuarios.' }); // resposta genérica ao cliente
+    console.error('Erro ao buscar usuarios:', error);
+    return res.status(500).json({ error: 'Erro ao buscar usuarios.' });
   }
 });
 
-export default router; // disponibiliza o router para ser usado em src/index.ts
+export default router;

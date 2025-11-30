@@ -102,6 +102,7 @@ const completeRegisterHandler: RequestHandler = async (req, res) => {
     user: {
       id: user.id,
       name: user.name,
+      establishmentName: user.establishmentName,
       email: user.email,
       profilePicture: user.profilePicture,
       coverPicture: user.coverPicture,

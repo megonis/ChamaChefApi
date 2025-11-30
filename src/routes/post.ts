@@ -295,6 +295,7 @@ router.get('/posts', async (_req, res) => {
         user: {
           select: {
             name: true,
+            establishmentName: true,
             profilePicture: true,
             role: true,
             interest: true,
@@ -340,6 +341,7 @@ router.get('/posts/:postId', async (req, res) => {
           select: {
             id: true,
             name: true,
+            establishmentName: true,
             profilePicture: true,
             role: true,
             interest: true,
@@ -502,6 +504,7 @@ router.post('/posts/:postId/tags', async (req, res) => {
         user: {
           select: {
             name: true,
+            establishmentName: true,
             profilePicture: true,
             role: true,
             interest: true,
@@ -815,6 +818,7 @@ router.get('/posts/:postId/comments', async (req, res) => {
         user: {
           select: {
             name: true,
+            establishmentName: true,
             profilePicture: true,
             role: true,
             interest: true,
@@ -835,6 +839,7 @@ router.get('/posts/:postId/comments', async (req, res) => {
       createdAt: c.createdAt,
       user: {
         name: c.user?.name ?? 'Usuário',
+        establishmentName: c.user?.establishmentName ?? null,
         profilePicture: c.user?.profilePicture ?? null,
         role: c.user?.role ?? null,
         interest: c.user?.interest ?? null,

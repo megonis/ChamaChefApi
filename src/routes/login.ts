@@ -30,6 +30,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         role: true,
         interest: true,
         city: true,
+        establishmentName: true,
         profilePicture: true,
         coverPicture: true
       }
@@ -65,6 +66,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
   user: {
     id: user.id,
     name: user.name,
+    establishmentName: user.establishmentName,
     email: user.email,
     profilePicture: user.profilePicture,
     coverPicture: user.coverPicture,

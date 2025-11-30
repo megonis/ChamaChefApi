@@ -42,6 +42,7 @@ router.get('/users/:id', async (req: Request, res: Response) => {
         name: true,
         birthDate: true,
         city: true,
+        establishmentName: true,
         userType: true,
         role: true,
         interest: true,
@@ -65,6 +66,7 @@ router.get('/users/:id', async (req: Request, res: Response) => {
       name: user.name,
       bio: user.bio ?? '',
       city: user.city,
+      establishmentName: user.establishmentName ?? null,
       age,
       userType: user.userType,
       role: user.role ? user.role.toUpperCase() : null,
@@ -90,13 +92,14 @@ router.put(
     try {
       const authUserId = req.user?.userId;
       const { id } = req.params;
-      const { role, interest, bio, city, name, phone } = req.body as {
+      const { role, interest, bio, city, name, phone, establishmentName } = req.body as {
         role?: string;
         interest?: string;
         bio?: string;
         city?: string;
         name?: string;
         phone?: string;
+        establishmentName?: string;
       };
 
       if (!authUserId) {
@@ -135,6 +138,10 @@ router.put(
       if (typeof city === 'string') data.city = city;
       if (typeof name === 'string') data.name = name;
       if (typeof phone === 'string') data.phone = phone;
+      if (typeof establishmentName === 'string') {
+        const trimmed = establishmentName.trim();
+        data.establishmentName = trimmed.length > 0 ? trimmed : null;
+      }
 
       if (Object.keys(data).length === 0) {
         res.status(400).json({
@@ -151,6 +158,7 @@ router.put(
           id: true,
           name: true,
           email: true,
+          establishmentName: true,
           profilePicture: true,
           coverPicture: true,
           userType: true,

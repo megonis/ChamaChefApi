@@ -22,6 +22,7 @@ const allowedFields = [
   'userType',
   'role',
   'interest',
+  'establishmentName',
 ];
 
 const registerHandler = async (req: Request, res: Response) => {
@@ -36,6 +37,7 @@ const registerHandler = async (req: Request, res: Response) => {
     userType,
     role,
     interest,
+    establishmentName,
   } = req.body;
 
   // Verifica se há campos extras
@@ -87,6 +89,7 @@ const registerHandler = async (req: Request, res: Response) => {
       userType,
       role: resolvedRole,
       interest: resolvedInterest,
+      establishmentName: establishmentName ?? null,
     },
   });
 
@@ -95,6 +98,7 @@ const registerHandler = async (req: Request, res: Response) => {
     name: user.name,
     email: user.email,
     userType: user.userType,
+    establishmentName: user.establishmentName,
     role: user.role,
     interest: user.interest,
   });
@@ -116,12 +120,13 @@ router.post('/register/complete', async (req: Request, res: Response) => {
       email,
       password,
       birthDate,
-      phone,
-      city,
-      userType,
-      role,
-      interest,
-    } = req.body;
+    phone,
+    city,
+    userType,
+    role,
+    interest,
+    establishmentName,
+  } = req.body;
 
     // 1. VALIDAR CAMPOS OBRIGATÓRIOS
     const missingFields = [];
@@ -173,6 +178,17 @@ router.post('/register/complete', async (req: Request, res: Response) => {
         ? interest
         : 'UNSPECIFIED';
 
+    if (
+      typeof userType === 'string' &&
+      userType.toLowerCase() === 'estabelecimento' &&
+      (!establishmentName || String(establishmentName).trim().length === 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: 'Nome do estabelecimento é obrigatório para tipo estabelecimento.',
+      });
+    }
+
     // 5. CRIAR USUÁRIO NO BANCO
     const user = await prisma.user.create({
       data: {
@@ -185,12 +201,14 @@ router.post('/register/complete', async (req: Request, res: Response) => {
         userType,
         role: resolvedRole,
         interest: resolvedInterest,
+        establishmentName: establishmentName ?? null,
       },
       select: {
         id: true,
         name: true,
         email: true,
         userType: true,
+        establishmentName: true,
         role: true,
         interest: true,
         createdAt: true,
@@ -206,6 +224,7 @@ router.post('/register/complete', async (req: Request, res: Response) => {
         name: user.name,
         email: user.email,
         userType: user.userType,
+        establishmentName: user.establishmentName,
         role: user.role,
         interest: user.interest,
         createdAt: user.createdAt,
